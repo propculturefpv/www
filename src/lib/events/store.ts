@@ -1,5 +1,13 @@
 import { newClipId } from "../clips/id.ts";
-import { asVisibility, canSeeEvent, type Audience, type Visibility } from "./audience.ts";
+import {
+  asLocationVisibility,
+  asVisibility,
+  canSeeEvent,
+  forAudience,
+  type Audience,
+  type LocationVisibility,
+  type Visibility,
+} from "./audience.ts";
 import { epochToZoned, eventSlug, type EventInput } from "./event.ts";
 
 /**
@@ -66,6 +74,22 @@ export interface EventRecord {
    */
   guests: string[];
   /**
+   * Who may see where it is (0014).
+   *
+   * Independent of `visibility`: a listed event can keep its location back,
+   * which is the case this column was added for. Like the two above it, this is
+   * never compared directly by a page; `canSeeLocation` is the rule.
+   */
+  locationVisibility: LocationVisibility;
+  /**
+   * True when this record has had its location removed for whoever asked.
+   *
+   * Set by `redactLocation`, never read from the database. A page uses it to
+   * say "shared with guests" rather than rendering the blank it would otherwise
+   * see, which is indistinguishable from an event with no address entered.
+   */
+  locationRedacted: boolean;
+  /**
    * Both timestamps, because the .ics feed needs the pair.
    *
    * `icsSequence` turns the distance between them into the entry's revision
@@ -91,12 +115,13 @@ interface EventRow {
   rsvp_url: string | null;
   cancelled: number;
   visibility: string;
+  location_visibility: string;
   created_at: number;
   updated_at: number;
 }
 
 const COLUMNS =
-  "id, slug, title, starts_at, ends_at, location, address, lat, lng, description, body, rsvp_url, cancelled, visibility, created_at, updated_at";
+  "id, slug, title, starts_at, ends_at, location, address, lat, lng, description, body, rsvp_url, cancelled, visibility, location_visibility, created_at, updated_at";
 
 /**
  * The guest lists for a set of events, as one query.
@@ -159,6 +184,10 @@ function toEvent(row: EventRow, guests: string[] = []): EventRecord {
     // mistake here is an event wrongly hidden.
     visibility: asVisibility(row.visibility),
     guests,
+    locationVisibility: asLocationVisibility(row.location_visibility),
+    // Always false here. Redaction is something that happens to a record on
+    // its way to an audience, not a fact stored about the event.
+    locationRedacted: false,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -191,7 +220,11 @@ export async function listEvents(db: D1Database, audience: Audience): Promise<Ev
   );
   return rows
     .map((row) => toEvent(row, guests.get(row.id) ?? []))
-    .filter((event) => canSeeEvent(event, audience));
+    .filter((event) => canSeeEvent(event, audience))
+    // Redacted here, so every surface that renders a list is handed records
+    // with no location in them rather than being trusted to check (0014). The
+    // console passes the admin audience and is redacted by nothing.
+    .map((event) => forAudience(event, audience));
 }
 
 /**
@@ -237,9 +270,10 @@ export function splitEvents(
  * that was never an event. A read that returned null for both could not make
  * that distinction, so the caller applies `canSeeEvent` itself.
  *
- * `always` is what separates the two readers. On the public path a listed event
- * skips the guest query, because nothing can be gated on a list `canSeeEvent`
- * never looks at, and `/events/<slug>` is the hot path for every ordinary club
+ * `always` is what separates the two readers. On the public path an event that
+ * is listed and shows its location skips the guest query, because no rule looks
+ * at the list. One that keeps its location back does need it: without the list
+ * every guest reads as a stranger and never gets the address (0014). And `/events/<slug>` is the hot path for every ordinary club
  * event. The console reads by id and passes `always`, because it has to show
  * the guest list in the form even while the event is listed: a list is kept
  * when "invite only" is unticked (see `EventInput.guests`), and a form that
@@ -252,7 +286,10 @@ async function withGuests(
   always = false,
 ): Promise<EventRecord | null> {
   if (!row) return null;
-  if (!always && asVisibility(row.visibility) === "listed") return toEvent(row, []);
+  const open =
+    asVisibility(row.visibility) === "listed" &&
+    asLocationVisibility(row.location_visibility) === "listed";
+  if (!always && open) return toEvent(row, []);
   const guests = await guestsFor(db, [row.id]);
   return toEvent(row, guests.get(row.id) ?? []);
 }
@@ -430,7 +467,8 @@ export async function saveEvent(
           `UPDATE events SET
              slug = ?, title = ?, starts_at = ?, ends_at = ?, location = ?,
              address = ?, lat = ?, lng = ?, description = ?, body = ?,
-             rsvp_url = ?, cancelled = ?, visibility = ?, updated_at = ?
+             rsvp_url = ?, cancelled = ?, visibility = ?,
+             location_visibility = ?, updated_at = ?
            WHERE id = ?`,
         )
         .bind(
@@ -447,6 +485,7 @@ export async function saveEvent(
           input.rsvpUrl,
           input.cancelled ? 1 : 0,
           input.visibility,
+          input.locationVisibility,
           now,
           eventId,
         )
@@ -456,9 +495,9 @@ export async function saveEvent(
         .prepare(
           `INSERT INTO events
              (id, slug, title, starts_at, ends_at, location, address, lat, lng,
-              description, body, rsvp_url, cancelled, visibility, created_at,
-              updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              description, body, rsvp_url, cancelled, visibility,
+              location_visibility, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           eventId,
@@ -475,6 +514,7 @@ export async function saveEvent(
           input.rsvpUrl,
           input.cancelled ? 1 : 0,
           input.visibility,
+          input.locationVisibility,
           now,
           now,
         )

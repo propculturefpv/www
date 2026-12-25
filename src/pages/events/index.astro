@@ -1,7 +1,13 @@
 ---
 import "../../styles/global.css";
 import Layout from "../../components/Layout.astro";
-import { CANCELLED_LABEL, INVITE_LABEL, dateFmt, formatTimeRange } from "../../lib/events/format";
+import {
+    CANCELLED_LABEL,
+    INVITE_LABEL,
+    LOCATION_HIDDEN_LABEL,
+    dateFmt,
+    formatTimeRange,
+} from "../../lib/events/format";
 import { eventAudience, loadEvents } from "../../lib/events/load";
 import { splitEvents } from "../../lib/events/store";
 // An event's description is markdown, in the inline part of the subset
@@ -166,7 +172,9 @@ const webcalUrl = `webcal://${icsUrl.host}${icsUrl.pathname}`;
                                         event.date,
                                         event.endDate,
                                     )}{" "}
-                                    · {event.location}
+                                    · {event.locationRedacted
+                                        ? LOCATION_HIDDEN_LABEL
+                                        : event.location}
                                 </p>
                                 <p
                                     class="rendered-prose mt-4 text-ink-700 dark:text-ink-300"
@@ -238,7 +246,9 @@ const webcalUrl = `webcal://${icsUrl.host}${icsUrl.pathname}`;
                                         )}
                                     </p>
                                     <p class="text-sm text-ink-500 dark:text-ink-400">
-                                        {event.location}
+                                        {event.locationRedacted
+                                            ? LOCATION_HIDDEN_LABEL
+                                            : event.location}
                                     </p>
                                 </div>
                                 <p class="text-sm text-ink-500 dark:text-ink-400">

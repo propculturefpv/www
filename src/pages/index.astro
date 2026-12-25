@@ -2,7 +2,7 @@
 import "../styles/global.css";
 import Layout from "../components/Layout.astro";
 import { fetchRecentVideos } from "../lib/youtube.ts";
-import { formatTimeRange, TIME_ZONE } from "../lib/events/format";
+import { LOCATION_HIDDEN_LABEL, formatTimeRange, TIME_ZONE } from "../lib/events/format";
 import { isPublishable, PUBLIC } from "../lib/events/audience";
 import { loadEvents } from "../lib/events/load";
 // An event's description is markdown, in the inline part of the subset
@@ -149,7 +149,9 @@ const pillars = [
  */
 const nextRun = upcomingEvents[0];
 const nextRunReadout = nextRun
-    ? `${dateFmt.format(nextRun.date).toUpperCase()} · ${nextRun.location}`
+    ? `${dateFmt.format(nextRun.date).toUpperCase()} · ${
+          nextRun.locationRedacted ? LOCATION_HIDDEN_LABEL.toUpperCase() : nextRun.location
+      }`
     : "JUST CHECK THE CALENDAR";
 
 const CHANNEL = "https://www.youtube.com/@propculturefpv";
@@ -519,7 +521,9 @@ const DISCORD = "https://discord.gg/tNTTPzkrra";
                                         event.date,
                                         event.endDate,
                                     )}{" "}
-                                    · {event.location}
+                                    · {event.locationRedacted
+                                        ? LOCATION_HIDDEN_LABEL
+                                        : event.location}
                                 </p>
                                 <p
                                     class="rendered-prose mt-4 text-ink-700 dark:text-ink-300 flex-1"

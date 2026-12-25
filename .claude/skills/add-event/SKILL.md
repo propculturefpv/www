@@ -73,6 +73,30 @@ The guest list is saved as member ids, so somebody renaming themselves on
 Discord does not change who is invited. Only people who have signed in to the
 site appear in the picker.
 
+## A public event at a private address
+
+The second tick is **"Keep the location for guests only"**
+(`migrations/0014_event_location_privacy.sql`), and it is a different axis from
+the first. Use it for an event the club should hear about, at an address only
+the people coming should have: the title, date, time and description are public
+on `/events`, the front page and the feed, and everybody who is not on the
+guest list sees "Shared with guests" where the venue would be.
+
+It takes the whole block away from a non-guest, not just the street: the venue
+name, the map, both directions buttons, the forecast, the `LOCATION` and `GEO`
+lines in the `.ics` feed, the venue in the Google Calendar link, and the address
+in the page's structured data. Guests and admins see all of it exactly as
+normal.
+
+The two ticks combine. On its own it is a public event at a private address.
+Together with "By invitation" it is redundant rather than wrong, since everybody
+who can see the event is a guest already.
+
+**The failure mode to watch for:** a public event with the location withheld and
+nobody on the guest list. It is public, nobody can read the address, and it
+looks fine from the console, because an admin reads as a guest and the address
+renders for you. The panel warns about it; tick the guests.
+
 ## Geocode the venue
 
 Coordinates drive the map and both directions links. Look them up rather than

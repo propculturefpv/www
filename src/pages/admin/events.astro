@@ -2,7 +2,13 @@
 import AdminShell from "../../components/AdminShell.astro";
 import EventForm from "../../components/EventForm.astro";
 import { adminRefusal, checkAdmin } from "../../lib/admin/config";
-import { CANCELLED_LABEL, INVITE_LABEL, dateFmt, formatTimeRange } from "../../lib/events/format";
+import {
+    CANCELLED_LABEL,
+    INVITE_LABEL,
+    LOCATION_HIDDEN_LABEL,
+    dateFmt,
+    formatTimeRange,
+} from "../../lib/events/format";
 import {
     listEventGuests,
     listEvents,
@@ -62,11 +68,28 @@ const unguested = upcoming.filter(
     (e) => e.visibility === "invite" && e.guests.length === 0,
 );
 
+/**
+ * A public event whose address nobody can read (0014).
+ *
+ * The 0014 version of the warning above, and a quieter failure: the event is on
+ * /events for the whole club, so it looks completely healthy, and the only
+ * symptom is that not one person can find out where it is. You cannot see it
+ * from the console either, because an admin is treated as a guest and the
+ * address renders for you.
+ */
+const unreadableLocation = upcoming.filter(
+    (e) => e.locationVisibility === "guests" && e.guests.length === 0,
+);
+
 /** Handles for the guest lists, resolved once for the table. */
 const guestHandles = new Map<string, string[]>(
     await Promise.all(
         upcoming
-            .filter((e) => e.visibility === "invite" && e.guests.length > 0)
+            .filter(
+                (e) =>
+                    (e.visibility === "invite" || e.locationVisibility === "guests") &&
+                    e.guests.length > 0,
+            )
             .map(
                 async (e) =>
                     [
@@ -165,6 +188,21 @@ const head =
         )
     }
 
+    {
+        unreadableLocation.length > 0 && (
+            <p class="mt-4 border-l-2 border-signal-500 bg-white px-4 py-3 text-sm text-ink-800 dark:bg-ink-900 dark:text-ink-200">
+                <strong class="font-semibold">
+                    {unreadableLocation.length} upcoming{" "}
+                    {unreadableLocation.length === 1 ? "event keeps" : "events keep"}{" "}
+                    the location for guests, with nobody on the guest list.
+                </strong>{" "}
+                The event is public and nobody at all can see where it is. You
+                can, because an admin reads as a guest, so this one does not
+                look wrong from here. Open it and tick the guests.
+            </p>
+        )
+    }
+
     <section class="mt-10">
         <h2 class="text-xl font-bold text-ink-900 dark:text-ink-100">Add an event</h2>
         <p class="mt-2 max-w-2xl text-sm text-ink-600 dark:text-ink-300">
@@ -222,9 +260,25 @@ const head =
                                     <td class={cell}>{event.location}</td>
                                     <td class={cell}>
                                         {event.visibility === "listed" ? (
-                                            <span class="text-ink-500 dark:text-ink-400">
-                                                Everybody
-                                            </span>
+                                            event.locationVisibility === "guests" ? (
+                                                <>
+                                                    <span class="text-ink-500 dark:text-ink-400">
+                                                        Everybody
+                                                    </span>
+                                                    <span class="block text-xs font-semibold text-ink-900 dark:text-ink-100">
+                                                        {LOCATION_HIDDEN_LABEL}:
+                                                    </span>
+                                                    <span class="block text-xs text-ink-500 dark:text-ink-400">
+                                                        {event.guests.length === 0
+                                                            ? "nobody can see the address"
+                                                            : (guestHandles.get(event.id) ?? []).join(", ")}
+                                                    </span>
+                                                </>
+                                            ) : (
+                                                <span class="text-ink-500 dark:text-ink-400">
+                                                    Everybody
+                                                </span>
+                                            )
                                         ) : (
                                             <>
                                                 <span class="font-semibold text-ink-900 dark:text-ink-100">

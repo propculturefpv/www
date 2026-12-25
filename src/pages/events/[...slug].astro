@@ -6,11 +6,12 @@ import EventWeather from "../../components/EventWeather.astro";
 import { plainText, renderInline, renderMarkdown } from "../../lib/markdown";
 import {
     INVITE_LABEL,
+    LOCATION_HIDDEN_LABEL,
     formatTimeRange,
     googleCalendarUrl,
     longDateFmt,
 } from "../../lib/events/format";
-import { canSeeEvent } from "../../lib/events/audience";
+import { canSeeEvent, forAudience } from "../../lib/events/audience";
 import { eventAudience, loadEvent } from "../../lib/events/load";
 import { isForecastable, loadSessionWeather } from "../../lib/events/weather";
 import { signInRedirect } from "../../lib/tools-gate.mjs";
@@ -33,8 +34,18 @@ import { signInRedirect } from "../../lib/tools-gate.mjs";
 export const prerender = false;
 
 const { slug } = Astro.params;
-const event = await loadEvent(slug ?? "");
+const raw = await loadEvent(slug ?? "");
 const audience = await eventAudience(Astro.request);
+/**
+ * The event as this reader may have it (0014).
+ *
+ * `loadEvent` returns the row unfiltered, because the gate below has to tell
+ * "no such event" from "not for you". Everything after the gate uses the
+ * redacted copy, so a location withheld from this reader is not in the object
+ * the rest of this page renders from. The raw row is used for exactly one
+ * thing, the gate itself, and never reaches the markup.
+ */
+const event = raw ? forAudience(raw, audience) : null;
 
 const notFound = () =>
     new Response("Not found", {
@@ -67,7 +78,7 @@ const notFound = () =>
  * that is real reads as real here. The audience is applied once, by the rule in
  * `audience.ts`, and nowhere else on this page.
  */
-if (!event) return notFound();
+if (!raw || !event) return notFound();
 if (!canSeeEvent(event, audience)) {
     if (audience.kind === "public") return Astro.redirect(signInRedirect(Astro.url.pathname), 302);
     return notFound();
@@ -89,6 +100,16 @@ if (!canSeeEvent(event, audience)) {
  * be describing where somebody lives in schema.org.
  */
 const isInvite = event.visibility === "invite";
+
+/**
+ * The location is withheld from this reader.
+ *
+ * Read off the record rather than recomputed from the rule, because the record
+ * is the thing the markup has: if this is true there is genuinely no address in
+ * `data` to print, and if it were false while the address were missing that
+ * would be an event nobody filled in, which renders differently.
+ */
+const locationHidden = event.locationRedacted;
 
 /**
  * Never cached by anything in front of us.
@@ -169,20 +190,33 @@ const structuredData = {
     eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
     description: descriptionText,
     url: canonical,
-    location: {
-        "@type": "Place",
-        name: data.location,
-        ...(data.address && {
-            address: { "@type": "PostalAddress", streetAddress: data.address },
-        }),
-        ...(data.coordinates && {
-            geo: {
-                "@type": "GeoCoordinates",
-                latitude: data.coordinates.lat,
-                longitude: data.coordinates.lng,
-            },
-        }),
-    },
+    /* No Place at all when the location is withheld (0014).
+     *
+     * This blob is the most republishable thing on the page: it exists to be
+     * read by a machine and reprinted in a search result, a map card or an
+     * assistant's answer. A `Place` with the name blanked and no address would
+     * still be a claim about where the event is, and an empty `name` is worse
+     * than no property. So the key is dropped. Google treats location as
+     * recommended rather than required, and an Event without one is a valid
+     * blob that simply does not say where it is, which is the truth here. */
+    ...(locationHidden
+        ? {}
+        : {
+              location: {
+                  "@type": "Place",
+                  name: data.location,
+                  ...(data.address && {
+                      address: { "@type": "PostalAddress", streetAddress: data.address },
+                  }),
+                  ...(data.coordinates && {
+                      geo: {
+                          "@type": "GeoCoordinates",
+                          latitude: data.coordinates.lat,
+                          longitude: data.coordinates.lng,
+                      },
+                  }),
+              },
+          }),
     organizer: {
         "@type": "Organization",
         name: "Prop Culture Flight Club",
@@ -220,7 +254,9 @@ const structuredData = {
                     formatTimeRange(data.date, data.endDate)
                 }
             </p>
-            <p class="mt-1 text-lg text-ink-300">{data.location}</p>
+            <p class="mt-1 text-lg text-ink-300">
+                {locationHidden ? LOCATION_HIDDEN_LABEL : data.location}
+            </p>
             {
                 /* Said before anything else on the page, because the reader is
                    a guest and the thing they need to know is that this is not
@@ -331,7 +367,27 @@ const structuredData = {
                 </h2>
                 <div class="mt-3">
                     {
-                        data.coordinates ? (
+                        /* Three states, not two. A map when there are
+                           coordinates; the venue in text when there are not;
+                           and, when the location is withheld from this reader
+                           (0014), a sentence saying so. The third has to be
+                           distinguishable from the second, because an event
+                           nobody typed an address into looks identical
+                           otherwise and leaves somebody wondering whether the
+                           site is broken. */
+                        locationHidden ? (
+                            <div class="rounded-2xl bg-white dark:bg-ink-900 p-6">
+                                <p class="font-semibold text-ink-900 dark:text-ink-100">
+                                    {LOCATION_HIDDEN_LABEL}
+                                </p>
+                                <p class="mt-2 text-sm text-ink-500 dark:text-ink-400">
+                                    The address, the map and the forecast are on
+                                    this page for the people on the guest list.
+                                    Ask in Discord if you think you should be
+                                    one of them.
+                                </p>
+                            </div>
+                        ) : data.coordinates ? (
                             <EventMap
                                 coordinates={data.coordinates}
                                 location={data.location}
