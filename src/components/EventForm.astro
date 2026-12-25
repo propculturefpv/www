@@ -9,7 +9,7 @@ import {
     epochToZoned,
 } from "../lib/events/event";
 import type { EventRecord, MemberChoice } from "../lib/events/store";
-import { INVITE_LABEL, TIME_ZONE } from "../lib/events/format";
+import { INVITE_LABEL, LOCATION_HIDDEN_LABEL, TIME_ZONE } from "../lib/events/format";
 import { MAX_GUESTS } from "../lib/events/event";
 
 /**
@@ -50,6 +50,7 @@ const { event, members } = Astro.props;
 
 const invited = new Set(event?.guests ?? []);
 const isInvite = event?.visibility === "invite";
+const locationForGuests = event?.locationVisibility === "guests";
 
 /**
  * Somebody on the guest list who is not in the roster any more.
@@ -84,6 +85,8 @@ const hint = "mt-2 text-sm text-ink-500 dark:text-ink-400";
     data-method={method}
     x-data={`{
         inviteOnly: ${isInvite ? "true" : "false"},
+        locationForGuests: ${locationForGuests ? "true" : "false"},
+        get needsGuests() { return this.inviteOnly || this.locationForGuests; },
         filter: '',
         matches(handle) {
             const q = this.filter.trim().toLowerCase();
@@ -292,7 +295,40 @@ const hint = "mt-2 text-sm text-ink-500 dark:text-ink-400";
             </span>
         </label>
 
-        <div x-show="inviteOnly" x-cloak class="mt-6">
+        <label class="mt-6 flex items-start gap-3">
+            <input
+                id="ev-location-private"
+                type="checkbox"
+                checked={locationForGuests}
+                class="mt-1 size-4 shrink-0 accent-rust-600"
+                x-model="locationForGuests"
+            />
+            <span>
+                <span class="font-semibold text-ink-900 dark:text-ink-100">
+                    Keep the location for guests only
+                </span>
+                <span class={`${hint} mt-1 block`}>
+                    For an event the club should hear about, at an address only
+                    the people coming should have. The event itself is listed
+                    normally: the title, the date and the description are
+                    public. Everybody who is not on the guest list sees
+                    "{LOCATION_HIDDEN_LABEL}" where the venue would be, and
+                    loses the street address, the map, both directions buttons
+                    and the forecast with it. The feed drops its LOCATION and
+                    GEO lines, the Google Calendar link carries no venue, and
+                    the page publishes no address in its structured data.
+                </span>
+                <span class={`${hint} mt-2 block`}>
+                    This is the other axis from the tick above, and the two
+                    combine. Left alone with "{INVITE_LABEL}" off, the result is
+                    a public event at a private address. Turned on together,
+                    only guests see the event at all, which makes this
+                    redundant rather than wrong.
+                </span>
+            </span>
+        </label>
+
+        <div x-show="needsGuests" x-cloak class="mt-6">
             <p class="font-semibold text-ink-900 dark:text-ink-100">
                 Guests ({members.length === 0 ? "nobody has signed in yet" : "up to " + MAX_GUESTS})
             </p>
@@ -489,6 +525,9 @@ const hint = "mt-2 text-sm text-ink-500 dark:text-ink-400";
                         // to look at the public page still has the names when
                         // they tick it back.
                         visibility: checked("ev-invite") ? "invite" : "listed",
+                        locationVisibility: checked("ev-location-private")
+                            ? "guests"
+                            : "listed",
                         guests: guests(),
                     }),
                 });

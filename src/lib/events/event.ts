@@ -1,7 +1,12 @@
 import { isClipId } from "../clips/id.ts";
 import { slugify } from "../slugify.ts";
 import { cleanLine, cleanProse, cleanUrl } from "../text.ts";
-import { asVisibility, type Visibility } from "./audience.ts";
+import {
+  asLocationVisibility,
+  asVisibility,
+  type LocationVisibility,
+  type Visibility,
+} from "./audience.ts";
 import { TIME_ZONE } from "./format.ts";
 
 /**
@@ -272,6 +277,8 @@ export interface EventInput {
   cancelled: boolean;
   /** 'listed' or 'invite'. See `audience.ts` and 0013. */
   visibility: Visibility;
+  /** 'listed' or 'guests'. The second, independent axis (0014). */
+  locationVisibility: LocationVisibility;
   /**
    * Member ids, deduplicated, in the order given.
    *
@@ -461,6 +468,16 @@ export function cleanEvent(input: unknown): CleanEventResult {
        * club event the calendar held before 0013.
        */
       visibility: body.visibility === undefined ? "listed" : asVisibility(body.visibility),
+      /**
+       * The same rule as `visibility` above, one axis over: a missing field is
+       * the ordinary public event the calendar held before 0014, and anything
+       * present but unrecognised withholds the location rather than publishing
+       * it.
+       */
+      locationVisibility:
+        body.locationVisibility === undefined
+          ? "listed"
+          : asLocationVisibility(body.locationVisibility),
       guests: guests.guests,
     },
   };

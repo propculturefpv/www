@@ -1,0 +1,50 @@
+-- An event can be public while its location is not.
+--
+-- 0013 gave an event one audience: `visibility` says whether everybody or a
+-- named guest list may see it, and the guest list is the audience for the whole
+-- row. That is the right shape for a session at somebody's house that nobody
+-- else is invited to.
+--
+-- It is the wrong shape for the case that turned up immediately afterwards: a
+-- screening the club should know is happening, at an address only the people
+-- coming should have. Under 0013 alone there were two ways to do that and both
+-- were bad. Leave it `invite` and the club never hears about it. Make it
+-- `listed` and the address is on /events, in the .ics feed and in the
+-- schema.org blob, which is the exact thing 0013 exists to prevent.
+--
+-- So the two questions are separated, because they were always two questions:
+--
+--   `visibility`           who may see that the event exists
+--   `location_visibility`  who may see where it is
+--
+-- The second one reuses the SAME guest list rather than growing a second one.
+-- An event is either for named people or it is not, and when a listed event
+-- keeps its location back, the people it is kept back from is everybody who is
+-- not a guest. Two lists would mean answering "who is coming" twice.
+--
+--   'listed'  the location renders for anybody who can see the event, which is
+--             every event before this migration and the default, so nothing on
+--             the calendar changes.
+--   'guests'  the venue name, the street address and the coordinates render
+--             only for a member on the guest list, and for an admin.
+--
+-- What `'guests'` takes away from everybody else is the whole block, not just
+-- the street: the venue name, the map, both directions buttons, the NWS
+-- forecast, the `LOCATION` and `GEO` lines in the feed, the `location` in the
+-- Google Calendar link, and the `Place` in the structured data. The forecast
+-- goes with them because it is fetched for a grid square derived from the
+-- coordinates, so publishing it would publish roughly where the event is and
+-- spend a request saying so.
+--
+-- Redaction happens in the store, not in the pages. `listEvents` returns rows
+-- already blanked for the audience that asked, so a page cannot leak a location
+-- by forgetting: the record it is handed does not contain one. The pages that
+-- have to tell the difference read `locationRedacted` on the record and say
+-- "shared with guests" instead.
+--
+-- Free text rather than a CHECK, like `visibility` and `gate_passed` before it,
+-- and `asLocationVisibility` in `src/lib/events/audience.ts` reads anything it
+-- does not recognise as 'guests'. The same reasoning as 0013: of the two ways
+-- to be wrong about a value nobody meant to write, hiding an address is
+-- recoverable and publishing one is not.
+ALTER TABLE events ADD COLUMN location_visibility TEXT NOT NULL DEFAULT 'listed';

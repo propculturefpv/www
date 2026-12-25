@@ -1,7 +1,7 @@
 ---
 import "../styles/global.css";
 import Layout from "../components/Layout.astro";
-import { formatTimeRange, longDateFmt } from "../lib/events/format";
+import { LOCATION_HIDDEN_LABEL, formatTimeRange, longDateFmt } from "../lib/events/format";
 import { isPublishable, PUBLIC } from "../lib/events/audience";
 import { loadEvents } from "../lib/events/load";
 
@@ -159,7 +159,9 @@ const INSTAGRAM = "https://instagram.com/propculturefpv";
                                         nextEvent.endDate,
                                     )}
                                     {" · "}
-                                    {nextEvent.location}
+                                    {nextEvent.locationRedacted
+                                        ? LOCATION_HIDDEN_LABEL
+                                        : nextEvent.location}
                                 </p>
                             </div>
                         ) : (

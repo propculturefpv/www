@@ -53,10 +53,14 @@ import {
     splitEvents,
 } from "../src/lib/events/store.ts";
 import {
+    asLocationVisibility,
     asVisibility,
     canSeeEvent,
+    canSeeLocation,
+    forAudience,
     isPublishable,
     PUBLIC,
+    redactLocation,
 } from "../src/lib/events/audience.ts";
 
 /** The console's audience, which is every event. */
@@ -133,6 +137,8 @@ const cancelledMigration = sql("0012_event_cancelled.sql");
 // a branch nothing reaches.
 const membersMigration = sql("0001_members_and_downloads.sql");
 const guestsMigration = sql("0013_event_guests.sql");
+// 0014 separates "may you see the event" from "may you see where it is".
+const locationMigration = sql("0014_event_location_privacy.sql");
 
 function freshDb({ seeded = true } = {}) {
     const sqlite = new DatabaseSync(":memory:");
@@ -145,6 +151,7 @@ function freshDb({ seeded = true } = {}) {
     // alternative is seven events that quietly left the calendar on deploy.
     sqlite.exec(cancelledMigration);
     sqlite.exec(guestsMigration);
+    sqlite.exec(locationMigration);
     return { db: d1(sqlite), sqlite };
 }
 
@@ -1172,6 +1179,272 @@ check(
     "and it says the feed cannot carry one",
     /no cookie and no sign-in/i.test(guestsMigration.replace(/\s*--\s*/g, " ")),
 );
+
+/* --------------------------------------------- who may see where it is */
+
+/**
+ * The location axis (0014).
+ *
+ * The combination this exists for is a LISTED event with a withheld location,
+ * and it is the one worth being careful about: the event is on the public
+ * calendar, so every public surface renders it, and the only thing standing
+ * between a street address and the open internet is that the record those
+ * surfaces were handed had the address taken out of it. That is why redaction
+ * happens in the store and not in the pages, and why the checks below assert on
+ * the *rendered output* of the feed rather than only on the rule.
+ */
+console.log("\nwho may see where it is");
+
+eq("a listed location is listed", asLocationVisibility("listed"), "listed");
+eq("guests-only is guests", asLocationVisibility("guests"), "guests");
+eq("and anything else withholds", asLocationVisibility("public"), "guests");
+eq("including an empty column", asLocationVisibility(""), "guests");
+
+const atHome = {
+    visibility: "listed",
+    locationVisibility: "guests",
+    guests: ["guest0000000000000x"],
+    location: "Nicholas' place",
+    address: "1 Example Street",
+    coordinates: { lat: 39.6, lng: -105.07 },
+};
+
+// The event is public. Only the address is not. Both halves asserted, because
+// the bug in each direction is a different kind of bad.
+check("a stranger can see the event itself", canSeeEvent(atHome, PUBLIC));
+check("but not where it is", !canSeeLocation(atHome, PUBLIC));
+check("a guest can see where it is", canSeeLocation(atHome, member("guest0000000000000x")));
+check(
+    "a signed-in member who is not a guest cannot",
+    !canSeeLocation(atHome, member("other0000000000000x")),
+);
+check("an admin can", canSeeLocation(atHome, ADMIN));
+
+// A listed location is visible to everybody who can see the event, which is
+// every event that predates 0014.
+const normal = { visibility: "listed", locationVisibility: "listed", guests: [], location: "A car park" };
+check("an ordinary event's location is public", canSeeLocation(normal, PUBLIC));
+// And the field is optional on the type, so a record from before the column
+// existed still reads as public rather than disappearing.
+check(
+    "a record with no locationVisibility at all reads as public",
+    canSeeLocation({ visibility: "listed", guests: [], location: "A car park" }, PUBLIC),
+);
+
+/* ------------------------------------------------------ the redactor */
+
+const hidden = redactLocation(atHome);
+eq("redacting empties the venue name", hidden.location, "");
+eq("and drops the address", hidden.address, undefined);
+eq("and drops the coordinates, so there is no pin and no forecast", hidden.coordinates, undefined);
+eq("and says it did", hidden.locationRedacted, true);
+check(
+    "while leaving everything else alone",
+    hidden.visibility === "listed" && hidden.guests.length === 1,
+);
+// The flag is what lets a page tell "withheld" from "never entered", which
+// render differently and must not be confused.
+eq(
+    "an event with no address entered is not marked redacted",
+    forAudience(normal, PUBLIC).locationRedacted,
+    undefined,
+);
+
+eq("forAudience hands a stranger the blanked copy", forAudience(atHome, PUBLIC).address, undefined);
+eq(
+    "and hands a guest the real one",
+    forAudience(atHome, member("guest0000000000000x")).address,
+    "1 Example Street",
+);
+
+/* ----------------------------------- the store redacts before it returns */
+
+{
+    const { db, sqlite } = freshDb({ seeded: false });
+    const dani = addMember(sqlite, "Dani");
+    const nosy = addMember(sqlite, "Nosy");
+
+    const saved = await saveEvent(
+        db,
+        null,
+        cleanEvent({
+            title: "Screening",
+            date: "2026-12-13",
+            startTime: "17:00",
+            location: "Nicholas' place",
+            address: "1 Example Street, Littleton, CO",
+            lat: "39.6042071",
+            lng: "-105.0754877",
+            description: "A film at my place.",
+            slug: "screening",
+            visibility: "listed",
+            locationVisibility: "guests",
+            guests: [dani],
+        }).event,
+    );
+    check("a listed event with a private location saves", saved.ok === true);
+    eq("as listed", saved.ok ? saved.event.visibility : "", "listed");
+    eq("with the location withheld", saved.ok ? saved.event.locationVisibility : "", "guests");
+
+    // The whole point: the public list contains the event and not the address.
+    const [strangerCopy] = await listEvents(db, PUBLIC);
+    eq("a stranger's copy still has the event", strangerCopy.slug, "screening");
+    eq("with no venue name", strangerCopy.location, "");
+    eq("no address", strangerCopy.address, undefined);
+    eq("no coordinates", strangerCopy.coordinates, undefined);
+    eq("and marked redacted", strangerCopy.locationRedacted, true);
+
+    const [memberCopy] = await listEvents(db, member(nosy));
+    eq("a member who is not a guest gets the same blanked copy", memberCopy.address, undefined);
+
+    const [guestCopy] = await listEvents(db, member(dani));
+    eq("a guest gets the address", guestCopy.address, "1 Example Street, Littleton, CO");
+    check("and the coordinates, so the map and forecast render", !!guestCopy.coordinates);
+    eq("and is not marked redacted", guestCopy.locationRedacted, false);
+
+    const [adminCopy] = await listEvents(db, ADMIN);
+    eq("the console gets the address", adminCopy.address, "1 Example Street, Littleton, CO");
+
+    // The event page reads by slug, not through `listEvents`. That read skips
+    // the guest query for an open event, and it once skipped it here too, so
+    // every guest was told the address was for somebody else.
+    const page = await getEventBySlug(db, "screening");
+    check("a guest's event page has the address", Boolean(forAudience(page, member(dani)).address));
+    check("and a stranger's does not", !forAudience(page, PUBLIC).address);
+
+    // Editing by id must NOT redact, or the form would blank the address on
+    // every save of an event whose location is withheld.
+    const reopened = await getEvent(db, saved.ok ? saved.event.id : "");
+    eq("reopening it in the console keeps the address", reopened.address, "1 Example Street, Littleton, CO");
+    eq("and the coordinates", reopened.coordinates.lat, 39.6042071);
+
+    /* ------------------------------------------- the feed, which is public */
+
+    // This is the assertion that matters most in the file. The public feed is a
+    // flat text document fetched with no cookie, so the address either is in
+    // those bytes or it is not.
+    const publicFeed = buildIcsFeed(
+        (await listEvents(db, PUBLIC)).filter(isPublishable).map((e) => ({
+            uid: `${e.id}@propculturefpv.com`,
+            url: `https://propculturefpv.com/events/${e.slug}`,
+            title: e.title,
+            date: e.date,
+            endDate: e.endDate,
+            description: e.description,
+            location: e.location,
+            address: e.address,
+            coordinates: e.coordinates,
+            cancelled: e.cancelled,
+            sequence: icsSequence(e.createdAt, e.updatedAt),
+        })),
+        new Date(),
+    );
+    check("the public feed carries the event", /SUMMARY:Screening/.test(publicFeed));
+    check("and not the street", !/Example Street/.test(publicFeed));
+    check("and not the venue name", !/Nicholas/.test(publicFeed));
+    check("and no LOCATION line at all, rather than an empty one", !/LOCATION:/.test(publicFeed));
+    check("and no GEO line", !/GEO:/.test(publicFeed));
+    check("and no coordinates in any form", !/39\.60|105\.07/.test(publicFeed));
+
+    // The guest's feed is the counter-control: the same builder, the same
+    // event, and the address present. Without this, every check above would
+    // pass on a feed that had simply lost the event.
+    const guestFeed = buildIcsFeed(
+        (await listEvents(db, member(dani))).map((e) => ({
+            uid: `${e.id}@propculturefpv.com`,
+            url: `https://propculturefpv.com/events/${e.slug}`,
+            title: e.title,
+            date: e.date,
+            description: e.description,
+            location: e.location,
+            address: e.address,
+            coordinates: e.coordinates,
+        })),
+        new Date(),
+    );
+    check("a guest's feed does carry the street", /Example Street/.test(guestFeed));
+    check("and a GEO line", /GEO:39\.6042071;-105\.0754877/.test(guestFeed));
+
+    /* --------------------------------- the add-to-calendar link is public too */
+
+    const strangerLink = googleCalendarUrl(strangerCopy);
+    check("the calendar link for a stranger carries no venue", !/location=/.test(strangerLink));
+    check("and no street", !/Example/.test(strangerLink));
+    check("but still the event", /text=Screening/.test(strangerLink));
+    const guestLink = googleCalendarUrl(guestCopy);
+    check("a guest's link does carry the venue", /location=/.test(guestLink));
+    check("including the street", /Example\+Street/.test(guestLink));
+}
+
+/* ------------------------- both axes at once, and the events that predate it */
+
+{
+    const { db, sqlite } = freshDb({ seeded: false });
+    const dani = addMember(sqlite, "Dani");
+    const base = {
+        title: "House session",
+        date: "2026-07-11",
+        startTime: "10:00",
+        location: "Mine",
+        address: "2 Example Street",
+        description: "At my place.",
+    };
+
+    // Invite + withheld location. The second is redundant rather than wrong,
+    // and the two must not interfere: everyone who can see the event is a guest
+    // already, so the address renders for them.
+    const both = await saveEvent(
+        db,
+        null,
+        cleanEvent({ ...base, slug: "both", visibility: "invite", locationVisibility: "guests", guests: [dani] }).event,
+    );
+    eq("an invite event with a withheld location is invisible to strangers", (await listEvents(db, PUBLIC)).length, 0);
+    const [daniSees] = await listEvents(db, member(dani));
+    eq("and its guest sees the address anyway", daniSees.address, "2 Example Street");
+
+    // The nastiest misconfiguration: a public event whose address nobody can
+    // read, because the guest list is empty. Allowed, and warned about in the
+    // console rather than refused, since an event is made before its guests are
+    // picked. Asserted so the behaviour is deliberate.
+    const nobody = await saveEvent(
+        db,
+        null,
+        cleanEvent({ ...base, slug: "nobody", visibility: "listed", locationVisibility: "guests", guests: [] }).event,
+    );
+    check("a public event may have an address nobody can read", nobody.ok === true);
+    const [publicNobody] = (await listEvents(db, PUBLIC)).filter((e) => e.slug === "nobody");
+    eq("the event is public", publicNobody.slug, "nobody");
+    eq("and its address reaches nobody", publicNobody.address, undefined);
+    const [memberNobody] = (await listEvents(db, member(dani))).filter((e) => e.slug === "nobody");
+    eq("not even a signed-in member", memberNobody.address, undefined);
+}
+
+{
+    const { db } = freshDb();
+    const seeded = await listEvents(db, PUBLIC);
+    eq("all seven events that predate 0014 keep their locations", seeded.length, 7);
+    check(
+        "none of them is redacted",
+        seeded.every((e) => e.locationRedacted === false && e.location.length > 0),
+    );
+    check(
+        "and every one reads as a public location",
+        seeded.every((e) => e.locationVisibility === "listed"),
+    );
+}
+
+const flat = locationMigration.replace(/\s*--\s*/g, " ");
+check(
+    "the location column defaults to listed",
+    /location_visibility\s+TEXT\s+NOT NULL\s+DEFAULT\s+'listed'/i.test(locationMigration),
+);
+check(
+    "0014 says the two questions are separate",
+    /who may see that the event exists/i.test(flat) && /who may see where it is/i.test(flat),
+);
+check("and that it reuses the same guest list", /SAME guest list/i.test(flat));
+check("and that redaction happens in the store", /Redaction happens in the store/i.test(flat));
+check("and why the forecast goes with the address", /grid square/i.test(flat));
 
 /* ------------------------------------------------------------------ done */
 

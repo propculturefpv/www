@@ -56,6 +56,15 @@ export const CANCELLED_LABEL = "Cancelled";
  */
 export const INVITE_LABEL = "By invitation";
 
+/**
+ * What a withheld location is called on screen (0014).
+ *
+ * "Shared with guests" rather than "Private" or "Hidden". It tells a reader
+ * two true things at once: there is an address, and the way to get it is to be
+ * coming. "Hidden" invites somebody to go looking for it.
+ */
+export const LOCATION_HIDDEN_LABEL = "Shared with guests";
+
 /** "10:00 AM MDT", or "10:00 AM – 1:00 PM MDT" when the event has an end. */
 export function formatTimeRange(date: Date, endDate?: Date): string {
   if (!endDate) return timeFmt.format(date);
@@ -118,8 +127,13 @@ export function googleCalendarUrl(event: {
     // A calendar entry is plain text, and the description is markdown, so the
     // markers come off rather than travelling to somebody's phone as `**`.
     details: plainText(event.description),
-    location: event.address ? `${event.location}, ${event.address}` : event.location,
   });
+  // Omitted entirely when there is no location to give, rather than sent as an
+  // empty parameter. This is the redacted case (0014): the record handed to a
+  // non-guest has no location in it, and `location=` in the URL would be a
+  // Google Calendar entry whose venue field is blank rather than absent.
+  const where = event.address ? `${event.location}, ${event.address}` : event.location;
+  if (where) params.set("location", where);
   // `dates` is appended raw: URLSearchParams would percent-encode the "/"
   // separator, and Google documents it unencoded. The stamps are alphanumeric,
   // so nothing else here needs escaping.
@@ -244,7 +258,6 @@ export function buildIcsFeed(events: IcsEvent[], generatedAt: Date): string {
       // Same as the Google link: RFC 5545 TEXT is plain text, so the markdown
       // markers come off before the ICS escaping goes on.
       `DESCRIPTION:${escapeIcsText(plainText(event.description))}`,
-      `LOCATION:${escapeIcsText(location)}`,
       `URL:${event.url}`,
       /**
        * STATUS, which is the only part of a cancellation that reaches somebody
@@ -262,6 +275,13 @@ export function buildIcsFeed(events: IcsEvent[], generatedAt: Date): string {
       // See `icsSequence`: it counts every edit, not just a cancellation.
       `SEQUENCE:${Math.max(0, Math.trunc(event.sequence ?? 0))}`,
     );
+    // LOCATION only when there is one. An event whose location is withheld
+    // from this reader arrives here already blanked (0014), and `LOCATION:`
+    // with nothing after it is a property RFC 5545 has no use for: a client
+    // shows an empty venue field instead of none.
+    if (location) {
+      lines.push(`LOCATION:${escapeIcsText(location)}`);
+    }
     if (event.coordinates) {
       // GEO is a structured value, semicolon-separated floats rather than TEXT,
       // so it is deliberately not escaped.

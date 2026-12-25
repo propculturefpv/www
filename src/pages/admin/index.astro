@@ -27,7 +27,7 @@ const counts = await overview(admin.db, now);
 // than a query. It is on the overview because an empty calendar is the single
 // most visible thing that can be wrong with this site, and it goes wrong by
 // nobody noticing rather than by anything breaking.
-const events = await listEvents(admin.db);
+const events = await listEvents(admin.db, { kind: "admin" });
 const upcoming = events.filter((e) => (e.endDate ?? e.date).getTime() >= now);
 const nextUp = upcoming.sort(
     (a, b) => a.date.getTime() - b.date.getTime(),
