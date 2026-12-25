@@ -1,4 +1,4 @@
-name: Dependabot Auto-Merge
+name: CI
 
 on:
   push:
@@ -7,8 +7,7 @@ on:
   pull_request:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   build:
@@ -31,35 +30,21 @@ jobs:
     needs: [build]
     runs-on: ubuntu-latest
     if: ${{ github.actor == 'dependabot[bot]' && github.event_name == 'pull_request'}}
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - name: Fetch Dependabot Metadata
         id: metadata
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98
         with:
           github-token: "${{ secrets.GITHUB_TOKEN }}"
-      - name: Enable Auto-Merge for Dependabot PRs
-        run: gh pr merge --auto --merge "$PR_URL"
+      # `needs: [build]` above is the gate, so this merges directly. It used to
+      # pass --auto, which fails on a repository without auto-merge switched on.
+      # Major versions wait for a person: they are the ones that break things.
+      - name: Merge minor and patch updates
+        if: ${{ steps.metadata.outputs.update-type != 'version-update:semver-major' }}
+        run: gh pr merge --squash "$PR_URL"
         env:
           PR_URL: ${{github.event.pull_request.html_url}}
           GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
-
-  deploy:
-    needs: [build]
-    runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    steps:
-      - uses: actions/checkout@v7
-      - name: Use Node.js 23
-        uses: actions/setup-node@v7
-        with:
-          node-version: "23"
-      - name: Install dependencies
-        run: npm ci
-      - name: Build site
-        run: npm run build
-      - name: Deploy to Cloudflare Workers
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy
