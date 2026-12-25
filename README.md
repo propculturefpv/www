@@ -6,7 +6,7 @@ Live at [propculturefpv.com](https://propculturefpv.com). Built with [Astro](htt
 
 ## Stack
 
-- **Astro 6** with the Cloudflare adapter (SSR on Cloudflare Workers)
+- **Astro 7** with the Cloudflare adapter (SSR on Cloudflare Workers)
 - **Tailwind CSS 4** via `@tailwindcss/vite`
 - **Alpine.js** for light client-side interactivity
 - **Sharp** for build-time image optimization

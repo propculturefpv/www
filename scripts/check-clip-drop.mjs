@@ -448,7 +448,7 @@ async function main() {
     const huge = await req(`/api/clips/create`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ filename: "big.mp4", size: 5 * 1024 ** 3, head: b64(clip.slice(0, 64)) }),
+        body: JSON.stringify({ filename: "big.mp4", size: 16 * 1024 ** 3, head: b64(clip.slice(0, 64)) }),
     });
     eq("an oversized clip is refused up front", huge.status, 413);
 

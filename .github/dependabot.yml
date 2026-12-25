@@ -16,6 +16,11 @@ updates:
         patterns:
           - "astro"
           - "@astrojs/*"
+    ignore:
+      # Version 15 stops reading wrangler.jsonc, so it needs the Worker's
+      # configuration migrated by hand before it can be taken.
+      - dependency-name: "@astrojs/cloudflare"
+        versions: [">=15"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

@@ -9,73 +9,6 @@ import { isUnlistedPath } from "./src/lib/signal/unlisted.mjs";
 
 const site = import.meta.env.CF_PAGES_URL || "https://propculturefpv.com";
 
-/** The exact detection in astro/dist/runtime/server/render/util.js. */
-const IS_NODE_SNIFF =
-  'const isNode = typeof process !== "undefined" && Object.prototype.toString.call(process) === "[object process]";';
-
-const IS_NODE_PINNED = "const isNode = false;";
-
-/**
- * Astro sniffs for Node to pick a response body, and gets it wrong on workerd.
- *
- * `renderPage()` branches on that `isNode` const: Node gets an async iterable
- * body, everything else gets a ReadableStream. Inside the built Worker the
- * sniff answers true, because with `nodejs_compat` the bundled `process` is
- * faithful enough to report "[object process]". Cloudflare's `Response`
- * constructor does not accept an async iterable, so it stringifies the object
- * instead, and every server rendered page is served as the 15 bytes
- * "[object Object]" with a 200 and a text/html content type. Nothing throws,
- * nothing is logged, and the status code is still correct, which is why this
- * sat in production looking like a working site.
- *
- * Prerendered pages are unaffected: they are rendered at build time and served
- * as files. That is why the whole site looked fine until the members-only gate
- * moved /tools from prerendered to server rendered, and the tools section went
- * blank while /about stayed up. /account and /pilots had been serving the same
- * 15 bytes since they landed.
- *
- * There is no adapter or config option for this (astro 6.4.8 and
- * @astrojs/cloudflare 13.7.0 are both current), so the const is pinned off for
- * the build. `false` is the correct answer for every runtime this project
- * ships to, and the ReadableStream branch is the one Workers wants; the Node
- * branch exists for `astro dev`, which does not go through this build.
- *
- * Delete this once upstream stops trusting `process` to identify the runtime.
- * The check below fails the build rather than passing silently, since a plugin
- * that quietly stops matching would put the blank pages straight back.
- */
-function pinAstroRuntimeSniff() {
-  let patched = false;
-
-  return {
-    name: "propculture:pin-astro-runtime-sniff",
-    enforce: "pre",
-    apply: "build",
-    transform(code, id) {
-      if (!id.includes("astro/dist/runtime/server/render/util")) return null;
-      if (!code.includes(IS_NODE_SNIFF)) return null;
-      patched = true;
-      return { code: code.replace(IS_NODE_SNIFF, IS_NODE_PINNED), map: null };
-    },
-    renderChunk(code) {
-      // Belt to the transform's braces. If Astro's runtime reaches the bundle
-      // by a path the transform did not see, catch it in the emitted chunk;
-      // the string is not minified in this build.
-      if (!code.includes(IS_NODE_SNIFF)) return null;
-      patched = true;
-      return { code: code.replace(IS_NODE_SNIFF, IS_NODE_PINNED), map: null };
-    },
-    closeBundle() {
-      if (patched) return;
-      throw new Error(
-        "propculture:pin-astro-runtime-sniff matched nothing. Astro's runtime " +
-          "detection has changed shape, so check whether renderPage() still " +
-          "hands workerd an async iterable body before removing this plugin.",
-      );
-    },
-  };
-}
-
 /**
  * Fonts, downloaded at build time and served from our own origin.
  *
@@ -146,11 +79,15 @@ const sitemapFilter = (page) => {
 
 // https://astro.build/config
 export default defineConfig({
+  // Astro 7 defaults this to "jsx", which deletes a space that falls at a line
+  // break. The prose here wraps before links all over the place, so the default
+  // runs words together ("withNicholas Young") and the build stays green.
+  compressHTML: true,
   site,
   fonts,
   adapter: cloudflare({ imageService: "compile" }),
   integrations: [sitemap({ filter: sitemapFilter }), alpine()],
   vite: {
-    plugins: [pinAstroRuntimeSniff(), tailwindcss()],
+    plugins: [tailwindcss()],
   },
 });
