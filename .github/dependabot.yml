@@ -9,6 +9,13 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    groups:
+      # The adapter and Astro pin each other's major, so a pull request that
+      # moves only one of them can never install.
+      astro:
+        patterns:
+          - "astro"
+          - "@astrojs/*"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
