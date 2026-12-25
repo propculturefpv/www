@@ -1,0 +1,479 @@
+---
+import "../styles/global.css";
+import Layout from "../components/Layout.astro";
+
+/**
+ * How a run is actually set up.
+ *
+ * The thesis is "play, safely", in that order, and the hard part of this page
+ * is the second word without the tone that usually comes with it. Four drafts
+ * failed on register before they failed on anything else:
+ *
+ *   - One was apologetic, defending against a charge nobody had made, with a
+ *     paragraph asking property managers to please interrogate us.
+ *   - One was a resume: the Part 107 syllabus and decades of engineering, RF
+ *     and aerospace work, two paragraphs of it.
+ *   - One was an essay, six sections of three paragraphs arguing a point
+ *     nobody had disputed.
+ *   - One was a code of conduct. It had a bulleted list of flight rules, a
+ *     stack of imperatives ("chart before batteries, every time"), and a
+ *     sentence about how being allowed to do something is not the same as
+ *     being good at it. That reads as somebody enforcing a policy, which is
+ *     the single worst thing this page can sound like.
+ *
+ * So: no rule lists, no imperatives aimed at the reader, no "we never" lines.
+ * Facts appear as part of what happens on an evening rather than as a standard
+ * being upheld, and a whoop at head height is a bad shot, which is a better
+ * reason to skip it than any rule would be.
+ *
+ * But the correction after that one matters more, because fixing the register
+ * went too far: a draft that opened "nobody here flies alone, and it's got
+ * nothing to do with being careful" had disowned the entire point of the page.
+ * Being careful IS the point. It is stated plainly, in the lede and in the
+ * first lines of the crew section, and it is never apologised for or smuggled
+ * in as a side effect of good taste.
+ *
+ * The line between the two is simple enough to hold: a Karen polices other
+ * people and performs virtue, while being careful is a claim about your own
+ * competence and your own intent. So the page says "we're careful, on purpose,
+ * every time out" and never says what anybody else should do.
+ *
+ * THE LAST CORRECTION IS THE STRUCTURAL ONE, and it is why the page is now
+ * shaped the way it is. Every earlier draft spent its middle on abstention:
+ * being allowed overhead is not the same as going there and we don't, a spot
+ * that comes back no means we drive to another one, a busy sidewalk means we
+ * put it down. Each line was true and the sum of them read as a crew that
+ * mostly doesn't fly. Nicholas's note was exact: we take precautions, but this
+ * sounds like it's about not flying anywhere, rather than the rules and types
+ * of quads, and how pilots train.
+ *
+ * So the three middle sections are the subjects he named, in that order:
+ *
+ *   - WHAT WE FLY. A fleet with real weights, and the argument that the spot
+ *     picks the aircraft. That is the exact inversion of "nowhere to fly":
+ *     there is always something in the bag that fits where we are standing.
+ *   - WHAT THE RULES SAY. The lines as lines, stated as facts about aircraft
+ *     and airspace, so a reader finishes knowing where 250 grams comes from
+ *     and what changes above it. Not a list of things we refrain from.
+ *   - HOW PILOTS LEARN. The hours: sim, then a whoop somewhere forgiving,
+ *     then a spot you have walked, then the goggles. Spotting is part of the
+ *     training and so is the bench.
+ *
+ * The payoff that used to sit in its own "Careful On Purpose" section (the
+ * spots stay open, goggles instead of a speech, a newcomer flies on their
+ * first evening, the quad in one piece flies tomorrow) now closes the training
+ * section, where it reads as what competence buys rather than as a defence of
+ * being careful. Do not give it a section of its own again; a standalone beat
+ * arguing for care is the performance the whole page is avoiding.
+ *
+ * "We're careful about it on purpose, every session." is a whole sentence and
+ * stays one. An earlier lede ran it into "because careful is what buys the
+ * good stuff", which turns a flat statement into a thing being justified. Do
+ * not hang a clause off the end of that sentence again.
+ *
+ * The spine is Nicholas's, given word for word: "Nobody here flies alone; the
+ * art of flight requires a crew to be safe." Do not reword it, and do not
+ * trade the semicolon for anything else. It is the register the rest of the
+ * page is tuned to, and it earns its place by framing the care as what the art
+ * demands rather than as a precaution bolted onto it. It also rhymes with the
+ * About copy, which is already saying flight can be art.
+ *
+ * Which is also why the H1 is not "Play, Safely" any more, though that phrase
+ * is where the page came from and still describes it exactly. Read as a
+ * headline it is an imperative pointed at the reader, a sign on a fence, which
+ * is the one register the whole page is built to avoid. Keep the H1 declarative
+ * and about the crew; do not put an instruction back up there.
+ *
+ * The three jobs are prose and not cards. A draft had them in a three up card
+ * grid, which turns a crew into an org chart: three boxes of equal weight,
+ * read as titles people hold rather than as work that moves around the group.
+ * The sentence after them says we swap all evening, and the cards were quietly
+ * arguing the opposite. Do not put the grid back. The fleet below it IS a list,
+ * because three aircraft classes are genuinely three things and the weights are
+ * the argument, so that one stays scannable.
+ *
+ * Facts that must stay right, however the prose moves:
+ *
+ *   - 250 grams is the limit for flying over people (Category 1: at or under
+ *     250 grams, no exposed rotating parts that could cut somebody), which is
+ *     why the ducts matter and are not styling.
+ *   - The weights are the club's real builds, and /builds is where they are
+ *     specified: ~29g all up for the 65mm 1S whoop, ~223g for the 2.5 inch on
+ *     a 4S 550. If a build changes, these change with it.
+ *   - Above 250 grams: register, mark the number on the outside, fly with
+ *     Remote ID. Five dollars, three years.
+ *   - The airspace is read exactly: chart, LAANC, below 400, clear of
+ *     anything manned. TRUST covers a recreational newcomer, and Part 107 is
+ *     the certificate for anything that isn't purely for fun.
+ *   - There is no permit for a 24 gram aircraft on a sidewalk. An earlier
+ *     draft had the crew collecting permission from property owners, which
+ *     misrepresents guerrilla whooping and tells a newcomer they need
+ *     paperwork to make somebody smile.
+ *   - The height band is craft and not policy, and it is worded the same way
+ *     the Guerrilla Whooping entry in src/data/glossary.ts words it. The two
+ *     should stay in agreement.
+ *   - The crew rotates every job. Not three people with three fixed titles.
+ *   - The founders are a credit line, not a section.
+ *
+ * Nothing here talks about pushing a rule or reading one creatively.
+ */
+
+const description =
+    "Nobody flies alone. How a Prop Culture run works: the quads we bring and where each one goes, what the 250 gram line actually means, and how a pilot gets from a simulator to threading a gap downtown.";
+
+const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name: "How We Fly",
+    description,
+    about: "FPV drone flight operations, aircraft classes, FAA rules, crew roles, and how pilots train",
+};
+---
+
+<Layout title="How We Fly" description={description}>
+    <script
+        type="application/ld+json"
+        slot="structured-data"
+        set:html={JSON.stringify(structuredData)}
+    />
+
+    <section class="bg-ink-900 text-white">
+        <div class="max-w-4xl mx-auto px-6 py-20">
+            <p
+                class="text-sm uppercase tracking-wider text-rust-400 font-semibold"
+            >
+                How we fly
+            </p>
+            <h1
+                class="mt-2 text-4xl md:text-5xl xl:text-6xl font-bold leading-tight"
+            >
+                Nobody Flies Alone
+            </h1>
+            <p class="mt-6 text-lg text-ink-300">
+                Nobody here flies alone; the art of flight requires a crew to be
+                safe. The point is still play: a 24 gram quad through a gap
+                you've walked past a hundred times, and the look on somebody's
+                face when it happens. We're careful about it on purpose, every
+                session. Founded by FAA credentialed pilots, so it started that
+                way and stayed that way.
+            </p>
+        </div>
+    </section>
+
+    <section
+        class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20"
+    >
+        <div class="max-w-4xl mx-auto px-6 space-y-16">
+            <div>
+                <h2 class="text-2xl md:text-3xl font-bold">
+                    Three Jobs, And We Swap Them
+                </h2>
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    A pilot in goggles sees what the camera sees and nothing
+                    either side of it. That tunnel is the whole appeal, and it's
+                    why being careful here is a job rather than an attitude: the
+                    work gets split three ways. One person flies, committed to a
+                    line, with no attention left over for anything else.
+                    Somebody else keeps eyes on the aircraft for the whole pack,
+                    and if they say bring it in, it comes in. Downtown there's a
+                    third out on the street, keeping the launch spot clear and
+                    talking to whoever wanders over, which turns out to be most
+                    people.
+                </p>
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    You fly a pack, you spot a pack, then you're the one showing
+                    a quad to somebody who just walked out of a parking garage.
+                    It's a better deal than it sounds. Whoever's watching your
+                    aircraft has flown that exact gap, so when they call it you
+                    don't argue, and ten minutes later you're the one doing the
+                    calling. That's also why anybody commits to a line at all:
+                    you'll send it through a space you can only half see when
+                    somebody else has the other half.
+                </p>
+            </div>
+
+            <div>
+                {/*
+                    A callout rather than a paragraph because it is the one
+                    thing here that is absolute, and it is more convincing
+                    sitting on its own than it would be inside an argument.
+                */}
+                <div
+                    class="rounded-2xl border-l-4 border-rust-500 bg-white dark:bg-ink-900 p-8 shadow-sm"
+                >
+                    <p
+                        class="text-xl md:text-2xl font-bold text-ink-900 dark:text-ink-100"
+                    >
+                        Anybody can call a landing. It comes in, then we work
+                        out what they saw.
+                    </p>
+                    <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                        Anybody includes whoever turned up for the first time
+                        tonight and has never flown anything. Worst case we
+                        burned thirty seconds of a pack, and nobody has ever
+                        caught grief for making one.
+                    </p>
+                </div>
+                <p class="mt-8 text-lg text-ink-700 dark:text-ink-300">
+                    Most of the rest sounds like chatter if you're standing
+                    nearby. Where you're going, how high, which doorway you're
+                    coming back through. A quad that sounds wrong goes on the
+                    bench, which is the fun part anyway. And if you've just put
+                    one into a wall and your hands are going, somebody else
+                    takes the next pack while you go hand a stranger the spare
+                    goggles.
+                </p>
+            </div>
+
+            <div>
+                <h2 class="text-2xl md:text-3xl font-bold">
+                    What We Fly, And Where It Goes
+                </h2>
+                {/*
+                    The fleet, with the weights from src/data/builds.ts. The
+                    section exists because the spot picking the aircraft is the
+                    answer to "where can you even fly that thing": there is
+                    always something in the bag that fits where we're standing,
+                    which is the opposite of the abstention the earlier drafts
+                    kept sliding into. Keep the numbers true to the builds page.
+                */}
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    A spot doesn't decide whether we fly. It decides which
+                    aircraft comes out of the bag, and that's most of what gets
+                    worked out in the car on the way there.
+                </p>
+                <ul class="mt-8 space-y-5 list-none pl-0">
+                    <li class="rounded-2xl bg-white dark:bg-ink-900 p-6 shadow-sm">
+                        <h3 class="text-lg font-semibold">
+                            65mm And 75mm Whoops
+                        </h3>
+                        <p
+                            class="mt-1 font-mono text-sm tabular-nums text-rust-600 dark:text-rust-400"
+                        >
+                            24 to 40 grams, ducted, 1S
+                        </p>
+                        <p class="mt-3 text-ink-700 dark:text-ink-300">
+                            A 65 comes in around 29 grams with a 550 mAh pack on
+                            it, props fully enclosed, and it's most of what
+                            you'll see us flying. It fits a sidewalk, a stairwell,
+                            a parking garage and a gym in February, it bounces
+                            off a wall and carries on, and it sits under every
+                            weight line the FAA draws. That last part is the whole
+                            reason downtown is playable.
+                        </p>
+                    </li>
+                    <li class="rounded-2xl bg-white dark:bg-ink-900 p-6 shadow-sm">
+                        <h3 class="text-lg font-semibold">Sub-250 Micros</h3>
+                        <p
+                            class="mt-1 font-mono text-sm tabular-nums text-rust-600 dark:text-rust-400"
+                        >
+                            ~223 grams loaded, 2.5 inch, 4S
+                        </p>
+                        <p class="mt-3 text-ink-700 dark:text-ink-300">
+                            Seven times the weight of a whoop and still under the
+                            registration line: HD video out front, enough thrust for real
+                            freestyle, and about 223 grams all up on a 4S 550.
+                            This is the one that goes to a park, a skate bowl or
+                            a bando, and every gram of it is a decision, which is
+                            why the <a
+                                href="/builds"
+                                class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4"
+                                >build sheet</a
+                            > lists weights part by part.
+                        </p>
+                    </li>
+                    <li class="rounded-2xl bg-white dark:bg-ink-900 p-6 shadow-sm">
+                        <h3 class="text-lg font-semibold">
+                            Everything Over The Line
+                        </h3>
+                        <p
+                            class="mt-1 font-mono text-sm tabular-nums text-rust-600 dark:text-rust-400"
+                        >
+                            250 grams and up, registered, Remote ID
+                        </p>
+                        <p class="mt-3 text-ink-700 dark:text-ink-300">
+                            A 3.5 inch on 6S for bandos and hard hits, a 5 inch
+                            at 500 grams and up for freestyle, an 8 inch
+                            cinelifter when there's a real camera to carry.
+                            Carbon arms, props out in the open, their own
+                            registration numbers on the outside. These go
+                            somewhere with a lot more sky, which is a different
+                            evening entirely and the good part of owning both
+                            ends of the range.
+                        </p>
+                    </li>
+                </ul>
+                <p class="mt-8 text-lg text-ink-700 dark:text-ink-300">
+                    Four pilots in the air at once is four video channels that
+                    have to stay out of each other's way, which is what we built
+                    the <a
+                        href="/tools/frequencies"
+                        class="text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4"
+                        >frequency planner</a
+                    > for. Two pilots too close together on video is somebody's quad
+                    into a wall for nothing, and sorting it before anybody powers
+                    on means everybody flies at once instead of taking turns.
+                </p>
+            </div>
+
+            <div>
+                <h2 class="text-2xl md:text-3xl font-bold">
+                    What The Rules Actually Say
+                </h2>
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    250 grams is the number everything hangs on, because that's
+                    where the line for flying over people sits: at or under it,
+                    with nothing exposed that could cut somebody, you can be
+                    overhead. A 29 gram whoop with its props fully ducted clears
+                    both halves of that with room to spare, and a golf ball has it
+                    beaten on weight. That's why there's no permit to go and get
+                    for an aircraft like that, and why a sidewalk is somewhere
+                    you can actually play.
+                </p>
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    Above 250 grams it's a different aircraft and a different
+                    set of obligations, which is worth knowing before the 5 inch
+                    arrives rather than after. The aircraft gets registered with
+                    the FAA, the number goes on the outside where somebody can
+                    read it, and it flies with Remote ID, either built into the
+                    flight controller or added as a broadcast module. Five
+                    dollars, and it covers you for three years.
+                </p>
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    Then there's what's overhead, and somebody reads the chart
+                    the same way you'd check the wind. The Front Range is busier
+                    up there than it looks from the ground: Denver International
+                    anchors a big Class B, general aviation fields are scattered
+                    all over the metro, Buckley makes its own traffic, and
+                    hospital helicopters turn up low and fast with no warning you
+                    could have looked up. The ceiling is 400 feet and a whoop
+                    spends its life in the first six, so the altitude is never the
+                    interesting part; the airspace is, and LAANC settles that in
+                    about a minute on a phone.
+                </p>
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    If you're coming out to fly recreationally, none of that asks
+                    much of you. You take the FAA's TRUST test, which is free,
+                    runs about twenty minutes and can't be failed, and then you
+                    know what's over your head, which is worth having anyway.
+                    Part 107 is the next one along, a written exam at a testing
+                    center, and it's what you need the day your flying stops
+                    being purely for fun.
+                </p>
+            </div>
+
+            <div>
+                <h2 class="text-2xl md:text-3xl font-bold">
+                    Learning To Thread A Gap
+                </h2>
+                {/*
+                    The training section, and the one Nicholas asked for by
+                    name. It is the hours in order, and it carries the payoff
+                    that used to sit in a section of its own, because "this is
+                    what the practice buys you" reads as competence where a
+                    standalone section reads as a defence. The height band is
+                    worded to agree with the Guerrilla Whooping glossary entry.
+                */}
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    Every pilot here started in a simulator, and most of us
+                    still open one when the weather's bad. Twenty hours in there
+                    is twenty hours of real stick time, because the quad answers
+                    the same inputs as the one on the bench and the only thing
+                    that changes is what a mistake costs. That's the argument
+                    <a
+                        href="/new-to-fpv"
+                        class="text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4"
+                        >the whole beginner page</a
+                    > is built around, and it's why nobody here will sell you a quad
+                    first.
+                </p>
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    After that it's a 29 gram whoop somewhere forgiving: a gym,
+                    an empty garage, the big room in somebody's house with the
+                    cat shut out of it. You fly until hovering is boring, then
+                    until a doorway stops looking narrow, then until a gap
+                    between two trees stops looking narrow either. A whoop that
+                    finds a wall at that stage costs a prop and ten seconds,
+                    which is why it's the aircraft everybody learns on and the
+                    one they're still flying three years later.
+                </p>
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    The first time you fly a downtown spot, you've already walked
+                    it. Somebody shows you the gap from the ground, where the
+                    video goes soft behind a slab of concrete, and which way to
+                    come out if the pack starts sagging. You'll also have spotted
+                    a few packs before you fly one, which turns out to be the
+                    quickest way to learn a line: you watch somebody commit to
+                    it, you hear what a call sounds like, and then it's your
+                    turn.
+                </p>
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    The craft of a street is height. Knee level, where the ground
+                    is rushing past, is where the speed is, and well over
+                    everybody's heads is where the reveal is. The band in between
+                    gives you neither, so a whoop at head height is simply the
+                    worse shot, which is a better reason to skip it than any rule
+                    would be, and it's the first thing anybody picks up about
+                    flying in public.
+                </p>
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    And then you break something, which is also training. Walking
+                    the fault back to a cracked joint or a bent motor shaft is how
+                    you stop being wary of your own aircraft, and it's why half of
+                    what we do happens at the bench. None of it is nerves and none
+                    of it is somebody's policy. It's what the art asks for, and it
+                    pays us back in kind: the spots we like stay open to us, the
+                    person who stops on the sidewalk gets handed a set of goggles
+                    instead of a speech, a newcomer gets to fly on their first
+                    evening rather than watch from the far end of a lot, and the
+                    quad that's still in one piece tonight is the one that flies
+                    tomorrow.
+                </p>
+            </div>
+
+            <div>
+                <h2 class="text-2xl md:text-3xl font-bold">
+                    The Reaction Is The Point
+                </h2>
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    Somebody always stops. A whoop threads a gap they've walked
+                    past every day for six years, they come over to find out
+                    what on earth just happened, and we hand them the spare
+                    goggles, because thirty seconds in those beats anything we
+                    could say standing in a street. Then they ask how to get
+                    into it, which is the reason the whole thing is set up the
+                    way it is.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <section class="bg-white dark:bg-ink-900 py-20">
+        <div class="max-w-4xl mx-auto px-6 text-center">
+            <h2
+                class="text-2xl md:text-3xl font-bold text-ink-900 dark:text-ink-100"
+            >
+                Come Stand Next To One
+            </h2>
+            <p class="mt-4 text-lg text-ink-600 dark:text-ink-400">
+                Reading about a run is nothing like watching one come together.
+                Turn up, ask whoever's spotting what they're watching, and put
+                the goggles on.
+            </p>
+            <div class="mt-8 flex flex-wrap justify-center gap-4">
+                <a
+                    href="/join"
+                    class="inline-flex items-center justify-center px-6 py-3 rounded-full bg-rust-500 hover:bg-rust-600 text-white font-semibold font-display uppercase tracking-[0.08em] text-sm transition"
+                >
+                    Come fly with us
+                </a>
+                <a
+                    href="/new-to-fpv"
+                    class="inline-flex items-center justify-center px-6 py-3 rounded-full border border-ink-300 dark:border-ink-700 font-semibold font-display uppercase tracking-[0.08em] text-sm text-ink-900 dark:text-ink-100 hover:border-rust-500 hover:text-rust-600 dark:hover:text-rust-400 transition"
+                >
+                    New to FPV
+                </a>
+            </div>
+        </div>
+    </section>
+</Layout>

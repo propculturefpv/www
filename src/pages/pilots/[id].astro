@@ -1,0 +1,460 @@
+---
+import Layout from "../../components/Layout.astro";
+import { readViewer } from "../../lib/auth/viewer";
+import { authEnv } from "../../lib/auth/store";
+import { isClipId } from "../../lib/clips/id";
+import { listProfile, type ProfileCollection } from "../../lib/clips/profiles";
+import { renderMarkdown } from "../../lib/markdown";
+import { photoUrl } from "../../lib/pilots/photo";
+import { profileHref } from "../../lib/pilots/slug";
+import { linkLabel, parseVideo } from "../../lib/pilots/video";
+import { AIRCRAFT_PARTS, AIRCRAFT_PART_LABELS } from "../../lib/pilots/profile";
+import {
+    getPilotPage,
+    hasContent,
+    memberIdForSlug,
+    type PilotPage,
+} from "../../lib/pilots/store";
+
+// Not prerendered, and this is not a preference. The default build would bake
+// the signed-out branch below into a static file and serve it to every member
+// forever, which is how a sibling page shipped permanently signed out.
+export const prerender = false;
+
+/**
+ * The parts a member actually filled in on one aircraft, labelled and in the
+ * order a build sheet reads.
+ *
+ * Partial is the normal state: somebody knows their frame and motors and has
+ * to go and look at the quad to answer the rest. So the blanks are dropped
+ * rather than printed as empty rows, and an aircraft with nothing filled in
+ * renders exactly as it did before 0010, which is a name, a kind and a note.
+ */
+const partsOf = (craft: PilotPage["aircraft"][number]) =>
+    AIRCRAFT_PARTS.filter((part) => craft[part]).map((part) => ({
+        label: AIRCRAFT_PART_LABELS[part],
+        value: craft[part],
+    }));
+
+// One route, two kinds of address. `/pilots/dani` is the one a member gives
+// out; `/pilots/qqtgny7j8we2a070bxm0` is what every link made before slugs
+// existed still says, and it has to keep working. The two cannot be confused
+// for one another, because `cleanSlug` refuses any slug shaped like a member
+// id, which is the rule that stops somebody claiming another pilot's address.
+const { id: address } = Astro.params;
+
+const viewer = await readViewer(Astro.request);
+const auth = authEnv();
+
+// Member ids are minted by `newClipId`, so they validate identically. An id
+// that is not the shape we mint never reaches the database, and never reaches
+// the sign-in link either.
+const byId = isClipId(address);
+// The slug shape, checked here so a request for `/pilots/../../etc` is a 404
+// before it is a query. `slug.ts` holds the real rule; this is the gate in
+// front of the lookup.
+const bySlug = typeof address === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(address)
+    && address.length >= 2 && address.length <= 40;
+const validId = byId || bySlug;
+
+let id: string | undefined = byId ? address : undefined;
+if (!byId && bySlug && viewer.signedIn && auth) {
+    id = (await memberIdForSlug(auth.db, address!)) ?? undefined;
+}
+
+// A pilot page is two independent halves and either can be empty.
+//
+//   The profile is what they wrote. It persists until they change it.
+//   The collections are what they have up right now, and are gone three days
+//   after they were made, so they are empty most of the week.
+//
+// The collections are still read and are no longer drawn. A profile is where a
+// pilot points at their flying, which means their channel and the videos they
+// chose, and those are theirs and permanent; a clip drop is a three day share
+// link for a specific evening, and a list of them on somebody's profile aged
+// into an empty box between flight nights. The read stays because the
+// directory lists a member who has live collections and has never opened the
+// form, and that listing must not link to a 404: the collections decide
+// whether this page exists, not what it shows.
+//
+// Both are read for a signed-in member, and the page is a 404 only when there
+// is neither, because a member with nothing at all is indistinguishable from
+// an id that was never minted, which is the answer that keeps a stranger from
+// confirming that an id belongs to a real member.
+let pilot: PilotPage | null = null;
+let collections: ProfileCollection[] = [];
+if (viewer.signedIn && auth && id) {
+    const [page, profile] = await Promise.all([
+        getPilotPage(auth.db, id),
+        listProfile(auth.db, id),
+    ]);
+    pilot = page;
+    collections = profile?.collections ?? [];
+}
+
+const written = pilot ? hasContent(pilot) : false;
+const missing = viewer.signedIn && auth && (!pilot || (!written && collections.length === 0));
+if (missing) Astro.response.status = 404;
+if (missing) pilot = null;
+
+// Arrived by member id at a pilot who has an address: send them to the
+// address. This is what "the slug is the URL" means in practice, and doing it
+// as a redirect rather than a canonical tag means the readable URL is the one
+// that ends up in the member's address bar, in their history, and in whatever
+// they paste into Discord next.
+if (pilot && byId && pilot.slug) {
+    return Astro.redirect(profileHref(pilot.slug, pilot.memberId), 302);
+}
+
+const signInUrl = `/api/auth/discord/start?next=${encodeURIComponent(
+    validId ? `/pilots/${address}` : "/pilots",
+)}`;
+
+// Their own page, which means the edit link rather than a stranger's view.
+const isMe = viewer.signedIn && !!id && viewer.session.memberId === id;
+
+const title = pilot ? pilot.name : "Pilot";
+const description = pilot ? `${pilot.name} flies with Prop Culture.` : "No pilot here.";
+
+/** First character of a name, for the placeholder when there is no avatar. */
+function initial(name: string): string {
+    // Array.from rather than slice, so an emoji name does not get cut in half
+    // and render as a replacement character.
+    const first = Array.from(name.trim())[0];
+    return first ? first.toUpperCase() : "?";
+}
+
+// The bio is markdown, in the narrow subset `markdown.ts` defines, and this
+// is the one place on the site where HTML is built out of something a member
+// typed. Read the top of that file before changing this line. In short: it
+// escapes every run of literal text before anything else happens, the tags it
+// emits are a fixed list of string literals, and an href that is not http or
+// https is rendered as the words somebody typed rather than as a link.
+const bioHtml = pilot ? renderMarkdown(pilot.bio) : "";
+
+// The photo they uploaded, or the avatar Discord supplies, or an initial. The
+// first is the only one that is a picture of a pilot rather than whatever they
+// picked for Discord, so it wins when it is there.
+const portrait = pilot && pilot.photoAt
+    ? photoUrl(pilot.memberId, pilot.photoAt)
+    : (pilot?.avatarUrl ?? "");
+
+// The short facts, laid out as a list, with the empty ones left out rather
+// than rendered as a label with nothing after it.
+const facts = pilot
+    ? [
+          ["Flies at", pilot.homeField],
+          ["Flying since", pilot.flyingSince ? String(pilot.flyingSince) : ""],
+          ["Radio", pilot.radio],
+          ["Goggles", pilot.videoSystem],
+      ].filter(([, value]) => value)
+    : [];
+
+// Videos that a known provider can play are drawn as a player that loads on
+// click; the rest fall through to the link list, because a URL nothing can
+// embed is somewhere to go rather than something to watch and the page should
+// not pretend otherwise. See `video.ts` for why nothing loads unasked.
+const videos = (pilot?.videos ?? []).map((video) => ({
+    ...video,
+    embed: parseVideo(video.url),
+    text: linkLabel(video.label, video.url),
+}));
+const players = videos.filter((video) => video.embed);
+const links = [
+    ...videos.filter((video) => !video.embed),
+    ...(pilot?.links ?? []).map((item) => ({
+        ...item,
+        embed: null,
+        text: linkLabel(item.label, item.url),
+    })),
+];
+---
+
+<Layout title={title} description={description}>
+    <Fragment slot="structured-data">
+        {/* Members only, and never in an index. Gated is not the same as
+            unindexed, and this needs to be both. */}
+        <meta name="robots" content="noindex, nofollow" />
+    </Fragment>
+
+    <div class="max-w-3xl mx-auto px-6">
+        <div class="py-12 lg:py-16">
+            {
+                !viewer.signedIn && (
+                    <div>
+                        <p class="uppercase tracking-wide text-sm font-bold text-rust-600 dark:text-rust-400">
+                            Prop Culture
+                        </p>
+                        <h1 class="text-4xl lg:text-5xl font-bold text-ink-900 dark:text-ink-100 mt-2">
+                            Pilots
+                        </h1>
+                        <p class="max-w-2xl mt-6 text-lg text-ink-600 dark:text-ink-300">
+                            A club member's page is for the club. Sign in with
+                            the Discord account you use in the club server to
+                            see this one.
+                        </p>
+                        <a
+                            href={signInUrl}
+                            class="inline-block mt-6 rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition"
+                        >
+                            Sign in with Discord
+                        </a>
+                    </div>
+                )
+            }
+
+            {
+                viewer.signedIn && !auth && (
+                    <div>
+                        <h1 class="text-4xl font-bold text-ink-900 dark:text-ink-100">
+                            Pilots
+                        </h1>
+                        <p class="mt-6 max-w-2xl text-ink-600 dark:text-ink-300">
+                            Profiles are not configured on this server. Run it
+                            with <code>npm run preview</code>, which starts the Workers
+                            runtime with the database bound.
+                        </p>
+                    </div>
+                )
+            }
+
+            {
+                missing && (
+                    <div>
+                        <p class="uppercase tracking-wide text-sm font-bold text-rust-600 dark:text-rust-400">
+                            Prop Culture
+                        </p>
+                        <h1 class="text-4xl lg:text-5xl font-bold text-ink-900 dark:text-ink-100 mt-2">Nothing Here</h1>
+                        <p class="max-w-2xl mt-6 text-lg text-ink-600 dark:text-ink-300">
+                            This pilot has not written a profile and has no
+                            collections up. Collections are deleted after three
+                            days, so a link that worked last week can point at
+                            nothing now.
+                        </p>
+                        <a
+                            href="/pilots"
+                            class="inline-block mt-6 rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition"
+                        >
+                            See who is around
+                        </a>
+                    </div>
+                )
+            }
+
+            {
+                pilot && (
+                    <Fragment>
+                        <a
+                            href="/pilots"
+                            class="text-sm font-semibold text-rust-600 dark:text-rust-400 hover:underline underline-offset-2"
+                        >
+                            Pilots
+                        </a>
+
+                        <div class="flex items-center gap-4 mt-4">
+                            {portrait ? (
+                                <img
+                                    src={portrait}
+                                    alt=""
+                                    width="96"
+                                    height="96"
+                                    referrerpolicy="no-referrer"
+                                    class="h-24 w-24 shrink-0 rounded-full object-cover bg-ink-100 dark:bg-ink-800"
+                                />
+                            ) : (
+                                <span
+                                    aria-hidden="true"
+                                    class="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-ink-100 dark:bg-ink-800 text-2xl font-bold text-ink-500 dark:text-ink-400"
+                                >
+                                    {initial(pilot.name)}
+                                </span>
+                            )}
+                            <div class="min-w-0">
+                                <h1 class="text-3xl lg:text-4xl font-bold text-ink-900 dark:text-ink-100 break-words">
+                                    {pilot.name}
+                                </h1>
+                                {pilot.pilotName && pilot.handle && (
+                                    <p class="text-ink-500 dark:text-ink-400 break-words">
+                                        {pilot.handle} in the club Discord
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+
+                        {isMe && (
+                            <p class="mt-4">
+                                <a
+                                    href="/pilots/edit"
+                                    class="text-sm font-semibold text-rust-600 dark:text-rust-400 hover:underline underline-offset-2"
+                                >
+                                    This is you. Edit your profile
+                                </a>
+                            </p>
+                        )}
+
+                        {bioHtml && (
+                            /* The only `set:html` on the site that renders a
+                               member's writing. Its input is the output of
+                               `renderBio`, which escapes first and emits a
+                               fixed set of tags; do not feed this anything
+                               else. The classes style the tags that renderer
+                               is allowed to produce and nothing more. */
+                            <div
+                                class="rendered-prose mt-8 max-w-2xl text-lg text-ink-600 dark:text-ink-300"
+                                set:html={bioHtml}
+                            />
+                        )}
+
+                        {facts.length > 0 && (
+                            <dl class="mt-8 grid gap-4 sm:grid-cols-2 max-w-2xl">
+                                {facts.map(([name, value]) => (
+                                    <div class="rounded border border-ink-200 dark:border-ink-700 p-4">
+                                        <dt class="text-sm uppercase tracking-wide font-bold text-ink-500 dark:text-ink-400">
+                                            {name}
+                                        </dt>
+                                        <dd class="mt-1 text-ink-900 dark:text-ink-100 break-words">
+                                            {value}
+                                        </dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        )}
+
+                        {players.length > 0 && (
+                            <section class="mt-12 border-t border-ink-200 dark:border-ink-700 pt-10">
+                                <h2 class="text-2xl lg:text-3xl font-bold text-ink-900 dark:text-ink-100">
+                                    Watch
+                                </h2>
+                                <div class="mt-6 space-y-6">
+                                    {players.map((video) => (
+                                        /* Nothing is requested from the
+                                           provider until somebody clicks. The
+                                           iframe does not exist until then,
+                                           which is the difference between a
+                                           members-only directory and one that
+                                           tells YouTube who read whose page. */
+                                        <div
+                                            x-data="{ playing: false }"
+                                            class="rounded border border-ink-200 dark:border-ink-700 overflow-hidden"
+                                        >
+                                            <template x-if="!playing">
+                                                <button
+                                                    type="button"
+                                                    x-on:click="playing = true"
+                                                    class="w-full text-left px-4 py-5 hover:bg-ink-50 dark:hover:bg-ink-800 transition"
+                                                >
+                                                    <span class="block font-semibold text-ink-900 dark:text-ink-100 break-words">
+                                                        {video.text}
+                                                    </span>
+                                                    <span class="block mt-1 text-sm text-ink-500 dark:text-ink-400">
+                                                        Play here, on {video.embed?.label}
+                                                    </span>
+                                                </button>
+                                            </template>
+                                            <template x-if="playing">
+                                                <div class="aspect-video bg-ink-900">
+                                                    <iframe
+                                                        src={video.embed?.embedUrl}
+                                                        title={video.text}
+                                                        loading="lazy"
+                                                        referrerpolicy="no-referrer"
+                                                        allow="accelerometer; encrypted-media; picture-in-picture; fullscreen"
+                                                        allowfullscreen
+                                                        class="w-full h-full border-0"
+                                                    />
+                                                </div>
+                                            </template>
+                                            <p class="px-4 pb-4 pt-2 text-sm">
+                                                <a
+                                                    href={video.url}
+                                                    rel="noopener noreferrer nofollow ugc"
+                                                    referrerpolicy="no-referrer"
+                                                    class="text-rust-600 dark:text-rust-400 hover:underline underline-offset-2 break-words"
+                                                >
+                                                    Open on {video.embed?.label}
+                                                </a>
+                                            </p>
+                                        </div>
+                                    ))}
+                                </div>
+                            </section>
+                        )}
+
+                        {links.length > 0 && (
+                            <ul class="mt-8 flex flex-wrap gap-3">
+                                {links.map((item) => (
+                                    <li>
+                                        {/* A member typed this address. It is
+                                            checked to be http or https when it
+                                            is saved, and it leaves the site
+                                            without carrying a referrer or any
+                                            ranking with it. */}
+                                        <a
+                                            href={item.url}
+                                            rel="noopener noreferrer nofollow ugc"
+                                            referrerpolicy="no-referrer"
+                                            class="inline-block rounded border border-ink-300 dark:border-ink-600 px-4 py-2 font-semibold text-rust-600 dark:text-rust-400 hover:border-rust-500 dark:hover:border-rust-400 transition break-words"
+                                        >
+                                            {item.text}
+                                        </a>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+
+                        {pilot.aircraft.length > 0 && (
+                            <section class="mt-12 border-t border-ink-200 dark:border-ink-700 pt-10">
+                                <h2 class="text-2xl lg:text-3xl font-bold text-ink-900 dark:text-ink-100">What They Fly</h2>
+                                <ul class="mt-6 space-y-3">
+                                    {pilot.aircraft.map((craft) => (
+                                        <li class="rounded border border-ink-200 dark:border-ink-700 p-4">
+                                            <p class="font-semibold text-ink-900 dark:text-ink-100 break-words">
+                                                {craft.name}
+                                            </p>
+                                            {(craft.kind || craft.videoSystem) && (
+                                                <p class="mt-1 text-sm text-ink-500 dark:text-ink-400 break-words">
+                                                    {[craft.kind, craft.videoSystem]
+                                                        .filter(Boolean)
+                                                        .join(", ")}
+                                                </p>
+                                            )}
+                                            {craft.notes && (
+                                                <p class="mt-2 text-ink-600 dark:text-ink-300 break-words">
+                                                    {craft.notes}
+                                                </p>
+                                            )}
+                                            {/* The parts, as a description
+                                                list, and only the ones that
+                                                were filled in. A build sheet
+                                                with eight blank rows on it
+                                                reads as a quad nobody knows
+                                                anything about, when in fact
+                                                the member answered what they
+                                                could. Partial is the normal
+                                                state here. */}
+                                            {partsOf(craft).length > 0 && (
+                                                <dl class="mt-4 grid gap-x-6 gap-y-2 sm:grid-cols-2 text-sm">
+                                                    {partsOf(craft).map((part) => (
+                                                        <div class="flex gap-2">
+                                                            <dt class="shrink-0 font-semibold text-ink-500 dark:text-ink-400">
+                                                                {part.label}
+                                                            </dt>
+                                                            <dd class="text-ink-700 dark:text-ink-200 break-words">
+                                                                {part.value}
+                                                            </dd>
+                                                        </div>
+                                                    ))}
+                                                </dl>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </section>
+                        )}
+                    </Fragment>
+                )
+            }
+        </div>
+    </div>
+</Layout>
+

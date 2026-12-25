@@ -1,0 +1,224 @@
+---
+/**
+ * The second figure on /learn/gyro: from stick to setpoint, and the gap the
+ * flight controller exists to close.
+ *
+ * Left, Betaflight's Actual rates curve with its three numbers on sliders:
+ * where the stick is, and the rotation rate it asks for. Right, a rolling
+ * trace of that setpoint against what the gyro reports, with the gap between
+ * them shaded. The quad here is a stand-in (`chaseStep` in `gyro.mjs`, a
+ * plain lag), not a PID loop, because this figure is about what is being
+ * compared, and part 4 is about how the gap gets closed. The caption says so.
+ *
+ * The curve is `actualRate`, held to Betaflight's own numbers by
+ * `check:gyro`. The first frame is a scripted roll flick rendered on the
+ * server.
+ *
+ * Motion: the trace starts still, on the scripted flick, and rolls only
+ * once somebody presses Play (it never starts by itself, so
+ * `prefers-reduced-motion` is respected by default), and stops off screen. The Flick button replays the
+ * scripted flick as a still picture when nothing is playing.
+ */
+import Figure from "./Figure.astro";
+import { DEFAULT_RATES } from "../../lib/learn/gyro.mjs";
+import { CHASE, CURVE, chasePaths, curvePath, curvePoint, flickHistory } from "../../lib/learn/gyro-draw.mjs";
+
+const Y_MAX = 1000;
+const start = curvePoint(0.5, DEFAULT_RATES, Y_MAX);
+const first = chasePaths(flickHistory(DEFAULT_RATES), Y_MAX);
+const ticks = [-1000, -500, 0, 500, 1000];
+const yOf = (r: number) => CURVE.y + CURVE.h / 2 - (r / Y_MAX) * (CURVE.h / 2);
+---
+
+<Figure
+    label="Stick position turned into a setpoint by the rates curve, and the gyro chasing that setpoint"
+    caption="The quad on the right is a stand-in that simply lags behind what it's asked for, so the gap is visible before the next part describes how a real flight controller closes it. The curve on the left is Betaflight's, with its default numbers."
+>
+    <setpoint-chase class="block">
+        <div class="-mx-5 px-5 overflow-x-auto">
+            <svg viewBox="0 0 1000 380" class="w-full min-w-[660px] h-auto" role="img" aria-label="A rates curve with the current stick position marked, beside a rolling trace of setpoint and gyro with the gap between them shaded.">
+                {/* --- the curve --- */}
+                <rect x={CURVE.x} y={CURVE.y} width={CURVE.w} height={CURVE.h} fill="var(--color-ink-900)" stroke="var(--color-ink-700)" />
+                <line x1={CURVE.x} x2={CURVE.x + CURVE.w} y1={yOf(0)} y2={yOf(0)} stroke="var(--color-ink-700)" />
+                <line x1={CURVE.x + CURVE.w / 2} x2={CURVE.x + CURVE.w / 2} y1={CURVE.y} y2={CURVE.y + CURVE.h} stroke="var(--color-ink-700)" />
+                {ticks.map((r) => <text x={CURVE.x - 8} y={yOf(r) + 5} text-anchor="end" font-size="14" fill="var(--color-ink-500)">{r}</text>)}
+                <text x={CURVE.x + CURVE.w / 2} y={CURVE.y + CURVE.h + 24} text-anchor="middle" font-size="15" fill="var(--color-ink-400)">Stick, full left to full right</text>
+                <text x="16" y={CURVE.y + CURVE.h / 2} font-size="15" fill="var(--color-ink-400)" transform={`rotate(-90 16 ${CURVE.y + CURVE.h / 2})`} text-anchor="middle" style="text-transform:none">Degrees a second</text>
+                <path data-el="curve" d={curvePath(DEFAULT_RATES, Y_MAX)} fill="none" stroke="var(--color-rust-400)" stroke-width="3.5" />
+                <line data-el="guideX" x1={start.x} x2={start.x} y1={yOf(0)} y2={start.y} stroke="var(--color-bone)" stroke-dasharray="4 5" />
+                <line data-el="guideY" x1={CURVE.x} x2={start.x} y1={start.y} y2={start.y} stroke="var(--color-bone)" stroke-dasharray="4 5" />
+                <circle data-el="dot" cx={start.x} cy={start.y} r="8" fill="var(--color-bone)" />
+
+                {/* --- the chase --- */}
+                <rect x={CHASE.x} y={CHASE.y} width={CHASE.w} height={CHASE.h} fill="var(--color-ink-900)" stroke="var(--color-ink-700)" />
+                <line x1={CHASE.x} x2={CHASE.x + CHASE.w} y1={yOf(0)} y2={yOf(0)} stroke="var(--color-ink-700)" />
+                <path data-el="gap" d={first.gap} fill="var(--color-danger-500)" opacity="0.35" />
+                <path data-el="sp" d={first.sp} fill="none" stroke="var(--color-rust-400)" stroke-width="3" />
+                <path data-el="gy" d={first.gy} fill="none" stroke="var(--color-signal-300)" stroke-width="3" />
+                <g font-size="16" font-weight="700" class="font-display">
+                    <text x={CHASE.x + CHASE.w - 12} y={CHASE.y + CHASE.h - 58} text-anchor="end" fill="var(--color-rust-300)">Setpoint: what you asked for</text>
+                    <text x={CHASE.x + CHASE.w - 12} y={CHASE.y + CHASE.h - 36} text-anchor="end" fill="var(--color-signal-300)">Gyro: what the quad is doing</text>
+                    <text x={CHASE.x + CHASE.w - 12} y={CHASE.y + CHASE.h - 14} text-anchor="end" fill="var(--color-danger-300)">Shaded: the error</text>
+                </g>
+                <text x={CHASE.x + CHASE.w} y={CHASE.y + CHASE.h + 24} text-anchor="end" font-size="15" fill="var(--color-ink-400)">Last three seconds</text>
+            </svg>
+        </div>
+
+        <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
+            <label class="block sm:col-span-2">
+                <span class="osd text-ink-400">Roll stick</span>
+                <input data-el="stick" type="range" min="-100" max="100" value="50" class="mt-2 block w-full accent-rust-500" />
+            </label>
+            <label class="block">
+                <span class="osd text-ink-400">Center sensitivity</span>
+                <input data-el="center" type="range" min="10" max="500" step="10" value={DEFAULT_RATES.center} class="mt-2 block w-full accent-rust-500" />
+            </label>
+            <label class="block">
+                <span class="osd text-ink-400">Max rate</span>
+                <input data-el="max" type="range" min="200" max="1000" step="10" value={DEFAULT_RATES.max} class="mt-2 block w-full accent-rust-500" />
+            </label>
+            <label class="block">
+                <span class="osd text-ink-400">Expo</span>
+                <input data-el="expo" type="range" min="0" max="100" step="5" value={DEFAULT_RATES.expo * 100} class="mt-2 block w-full accent-rust-500" />
+            </label>
+        </div>
+
+        <p class="mt-4 text-lg text-ink-200 min-h-14" data-el="story" aria-live="polite">
+            Half stick asks for {Math.round(start.rate)}° a second. Center sensitivity {DEFAULT_RATES.center}, max rate {DEFAULT_RATES.max}, no expo: Betaflight's defaults.
+        </p>
+
+        <div class="mt-3 flex flex-wrap gap-3">
+            <button type="button" data-el="flick" class="osd uppercase rounded-lg px-4 py-2 bg-rust-600 text-white hover:bg-rust-700">Flick</button>
+            <button type="button" data-el="play" class="osd uppercase rounded-lg px-4 py-2 bg-ink-800 text-bone hover:bg-ink-700">Play</button>
+        </div>
+    </setpoint-chase>
+</Figure>
+
+<script>
+    import { actualRate, chaseStep } from "../../lib/learn/gyro.mjs";
+    import { CHASE, chasePaths, curvePath, curvePoint, flickHistory } from "../../lib/learn/gyro-draw.mjs";
+
+    const Y_MAX = 1000;
+    const DT = CHASE.seconds / CHASE.samples;
+
+    class SetpointChaseFigure extends HTMLElement {
+        history: { setpoint: number; gyro: number }[] = [];
+        gyro = 0;
+        playing = false;
+        visible = false;
+        raf = 0;
+        last = 0;
+        acc = 0;
+        flickUntil = 0;
+        clock = 0;
+
+        connectedCallback() {
+            const $ = (k: string) => this.querySelector(`[data-el="${k}"]`) as HTMLElement;
+            const stick = $("stick") as HTMLInputElement;
+            const center = $("center") as HTMLInputElement;
+            const max = $("max") as HTMLInputElement;
+            const expo = $("expo") as HTMLInputElement;
+
+            const rates = () => ({
+                center: Number(center.value),
+                max: Number(max.value),
+                expo: Number(expo.value) / 100,
+            });
+            const stickNow = () => (this.clock < this.flickUntil ? 1 : Number(stick.value) / 100);
+
+            const drawCurve = () => {
+                const r = rates();
+                const s = Number(stick.value) / 100;
+                const p = curvePoint(s, r, Y_MAX);
+                $("curve").setAttribute("d", curvePath(r, Y_MAX));
+                const zeroY = curvePoint(0, r, Y_MAX).y;
+                for (const [el, attrs] of [
+                    ["dot", { cx: p.x, cy: p.y }],
+                    ["guideX", { x1: p.x, x2: p.x, y1: zeroY, y2: p.y }],
+                    ["guideY", { x1: 60, x2: p.x, y1: p.y, y2: p.y }],
+                ] as const) {
+                    for (const [k, v] of Object.entries(attrs)) $(el).setAttribute(k, String(v));
+                }
+                const pct = Math.round(Math.abs(s) * 100);
+                const where = s === 0 ? "Stick centred asks for nothing" : `${pct}% stick ${s < 0 ? "the other way " : ""}asks for ${Math.round(Math.abs(p.rate))}° a second`;
+                const defaults = r.center === 70 && r.max === 670 && r.expo === 0;
+                $("story").textContent = `${where}. Center sensitivity ${r.center}, max rate ${Math.max(r.center, r.max)}, expo ${r.expo.toFixed(2)}${defaults ? ": Betaflight's defaults." : "."}`;
+            };
+
+            const drawChase = () => {
+                const p = chasePaths(this.history, Y_MAX);
+                $("sp").setAttribute("d", p.sp);
+                $("gy").setAttribute("d", p.gy);
+                $("gap").setAttribute("d", p.gap);
+            };
+
+            const step = () => {
+                const sp = actualRate(stickNow(), rates());
+                this.gyro = chaseStep(this.gyro, sp, DT);
+                this.history.push({ setpoint: sp, gyro: this.gyro });
+                if (this.history.length > CHASE.samples) this.history.shift();
+                this.clock += DT;
+            };
+
+            const frame = (now: number) => {
+                const dt = Math.min(0.05, (now - (this.last || now)) / 1000);
+                this.last = now;
+                this.acc += dt;
+                while (this.acc >= DT) {
+                    step();
+                    this.acc -= DT;
+                }
+                drawChase();
+                this.raf = requestAnimationFrame(frame);
+            };
+            const start = () => {
+                cancelAnimationFrame(this.raf);
+                this.last = 0;
+                if (this.playing && this.visible) this.raf = requestAnimationFrame(frame);
+            };
+            const setPlaying = (on: boolean) => {
+                this.playing = on;
+                $("play").textContent = on ? "Pause" : "Play";
+                start();
+            };
+
+            for (const el of [stick, center, max, expo]) {
+                el.addEventListener("input", () => {
+                    drawCurve();
+                    if (!this.playing && el !== stick) {
+                        this.history = flickHistory(rates());
+                        drawChase();
+                    }
+                });
+            }
+            $("flick").addEventListener("click", () => {
+                if (this.playing) {
+                    this.flickUntil = this.clock + 0.25;
+                } else {
+                    this.history = flickHistory(rates());
+                    this.gyro = this.history[this.history.length - 1].gyro;
+                    drawChase();
+                }
+            });
+            $("play").addEventListener("click", () => setPlaying(!this.playing));
+            new IntersectionObserver(([entry]) => {
+                this.visible = entry.isIntersecting;
+                start();
+            }).observe(this);
+
+            this.history = flickHistory(rates());
+            this.gyro = this.history[this.history.length - 1].gyro;
+            drawCurve();
+            drawChase();
+            // Starts still, on the scripted flick: a rolling trace of a stick
+            // nobody is holding is two flat lines. Play hands it to the slider.
+            setPlaying(false);
+        }
+
+        disconnectedCallback() {
+            cancelAnimationFrame(this.raf);
+        }
+    }
+
+    customElements.define("setpoint-chase", SetpointChaseFigure);
+</script>

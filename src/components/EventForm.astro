@@ -1,0 +1,531 @@
+---
+import {
+    MAX_ADDRESS,
+    MAX_BODY,
+    MAX_DESCRIPTION,
+    MAX_EVENT_URL,
+    MAX_LOCATION,
+    MAX_TITLE,
+    epochToZoned,
+} from "../lib/events/event";
+import type { EventRecord, MemberChoice } from "../lib/events/store";
+import { INVITE_LABEL, TIME_ZONE } from "../lib/events/format";
+import { MAX_GUESTS } from "../lib/events/event";
+
+/**
+ * The event form, used to make one and to change one.
+ *
+ * One component for both, the same way `ProfileForm` is, so the limits and the
+ * field list have one implementation. Which it is doing is decided entirely by
+ * `event`: null means a new event and a POST, a record means an edit and a
+ * PUT.
+ *
+ *
+ * THE TIME FIELDS, WHICH ARE THE POINT OF THE WHOLE PANEL
+ *
+ * There is a date and a start time and no offset anywhere. When events were
+ * files, the frontmatter carried `-07:00` or `-06:00` and whoever wrote it had
+ * to know which half of the year it was; getting it wrong did not fail
+ * anything, it moved the event by an hour on everybody's phone.
+ *
+ * These two fields are a wall clock in Denver, and `zonedToEpoch` on the
+ * server works out the offset for that date itself. There is nothing here to
+ * get wrong because there is nothing here to fill in.
+ */
+interface Props {
+    /** The event being edited, or null to make a new one. */
+    event: EventRecord | null;
+    /**
+     * Everybody who could be a guest, for the picker (0013).
+     *
+     * Passed in rather than queried here, because a component that reaches for
+     * a binding cannot be rendered by the create page and the edit page from
+     * the same props, and because this list is the one thing on the form that
+     * is about the club rather than about the event.
+     */
+    members: MemberChoice[];
+}
+
+const { event, members } = Astro.props;
+
+const invited = new Set(event?.guests ?? []);
+const isInvite = event?.visibility === "invite";
+
+/**
+ * Somebody on the guest list who is not in the roster any more.
+ *
+ * `listMemberChoices` reads the members table and the guest list is ids, so a
+ * member who deleted their account leaves an id the picker has no checkbox for.
+ * Counted and said out loud rather than dropped: the event is still gated on
+ * that id, and a form that silently showed a shorter list than the gate uses
+ * would be lying about who is invited. Saving the form drops them, which is
+ * the right outcome and should be a thing somebody chose.
+ */
+const missingGuests = [...invited].filter(
+    (id) => !members.some((member) => member.id === id),
+).length;
+
+const start = event ? epochToZoned(event.date.getTime()) : null;
+const end = event?.endDate ? epochToZoned(event.endDate.getTime()) : null;
+
+const endpoint = event ? `/api/events/${event.id}` : "/api/events";
+const method = event ? "PUT" : "POST";
+
+const field =
+    "mt-2 w-full rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 px-3 py-2 outline-none focus:border-rust-500 dark:focus:border-rust-400 disabled:opacity-50";
+const label = "block font-semibold text-ink-900 dark:text-ink-100";
+const hint = "mt-2 text-sm text-ink-500 dark:text-ink-400";
+---
+
+<form
+    id="event-form"
+    class="max-w-2xl"
+    data-endpoint={endpoint}
+    data-method={method}
+    x-data={`{
+        inviteOnly: ${isInvite ? "true" : "false"},
+        filter: '',
+        matches(handle) {
+            const q = this.filter.trim().toLowerCase();
+            return !q || String(handle ?? '').toLowerCase().includes(q);
+        },
+    }`}
+>
+    <div>
+        <label for="ev-title" class={label}>Title</label>
+        <input
+            id="ev-title"
+            type="text"
+            maxlength={MAX_TITLE}
+            value={event?.title ?? ""}
+            placeholder="Saturday Morning Fly-In"
+            class={field}
+        />
+    </div>
+
+    <div class="mt-6 grid gap-6 sm:grid-cols-3">
+        <div>
+            <label for="ev-date" class={label}>Date</label>
+            <input id="ev-date" type="date" value={start?.date ?? ""} class={field} />
+        </div>
+        <div>
+            <label for="ev-start" class={label}>Starts</label>
+            <input id="ev-start" type="time" value={start?.time ?? "10:00"} class={field} />
+        </div>
+        <div>
+            <label for="ev-end" class={label}>Ends</label>
+            <input id="ev-end" type="time" value={end?.time ?? ""} class={field} />
+        </div>
+    </div>
+    <p class={hint}>
+        Times are {TIME_ZONE} wall clock, which is what you would say out loud.
+        There is no offset to work out: the server reads the date and decides
+        whether that day is on mountain standard or daylight time. Leave the
+        end empty if the session has no set finish; a page with no end shows one
+        time rather than a range, and the calendar links assume two hours. An
+        end earlier than the start is read as the next morning, for a night
+        session that runs past midnight.
+    </p>
+
+    <div class="mt-6">
+        <label for="ev-location" class={label}>Where</label>
+        <input
+            id="ev-location"
+            type="text"
+            maxlength={MAX_LOCATION}
+            value={event?.location ?? ""}
+            placeholder="Columbine High School, South Parking Lot"
+            class={field}
+        />
+    </div>
+
+    <div class="mt-6">
+        <label for="ev-address" class={label}>Address</label>
+        <input
+            id="ev-address"
+            type="text"
+            maxlength={MAX_ADDRESS}
+            value={event?.address ?? ""}
+            placeholder="6201 S Pierce St, Littleton, CO 80123"
+            class={field}
+        />
+    </div>
+
+    <div class="mt-6 grid gap-6 sm:grid-cols-2">
+        <div>
+            <label for="ev-lat" class={label}>Latitude</label>
+            <input
+                id="ev-lat"
+                type="text"
+                inputmode="decimal"
+                value={event?.coordinates ? String(event.coordinates.lat) : ""}
+                placeholder="39.6042071"
+                class={field}
+            />
+        </div>
+        <div>
+            <label for="ev-lng" class={label}>Longitude</label>
+            <input
+                id="ev-lng"
+                type="text"
+                inputmode="decimal"
+                value={event?.coordinates ? String(event.coordinates.lng) : ""}
+                placeholder="-105.0754877"
+                class={field}
+            />
+        </div>
+    </div>
+    <p class={hint}>
+        Both or neither. These drive the map and both directions buttons, so an
+        event without them still works and simply has no map, which is why they
+        are not required. Right click the spot in Google Maps and the first
+        line of the menu is the pair, latitude first.
+    </p>
+
+    <div class="mt-6">
+        <label for="ev-description" class={label}>Description</label>
+        <textarea
+            id="ev-description"
+            rows="3"
+            maxlength={MAX_DESCRIPTION}
+            placeholder="One or two sentences. This is what the calendar entry says."
+            class={field}>{event?.description ?? ""}</textarea
+        >
+        <p class={hint}>
+            Up to {MAX_DESCRIPTION} characters, one line. It is the calendar
+            row, the search description, and what somebody reads in a
+            notification on their phone, so it is the one field worth writing
+            twice. <code>**bold**</code>, <code>*italic*</code> and
+            <code>[words](https://example.com)</code> work here and show on the
+            page; a calendar entry and a search result can only hold words, so
+            they get the same sentence with the markers taken off. No headings
+            and no bullets: this is one line, not a page.
+        </p>
+    </div>
+
+    <div class="mt-6">
+        <label for="ev-body" class={label}>The page</label>
+        <textarea
+            id="ev-body"
+            rows="12"
+            maxlength={MAX_BODY}
+            placeholder={"## What to expect\n\nAn open session, not a class.\n\n## What to bring\n\n- Charged packs\n- Goggles and your radio"}
+            class={`${field} font-mono text-sm`}>{event?.body ?? ""}</textarea
+        >
+        <p class={hint}>
+            Markdown. Blank lines make paragraphs, <code>##</code> makes a
+            heading, <code>-</code> makes a bullet, and
+            <code>[words](https://example.com)</code> makes a link. No HTML and
+            no images: this goes through the same narrow renderer a pilot's bio
+            does. Leave it empty for an event that is just a time and a place.
+        </p>
+    </div>
+
+    <div class="mt-6">
+        <label for="ev-rsvp" class={label}>RSVP link</label>
+        <input
+            id="ev-rsvp"
+            type="url"
+            maxlength={MAX_EVENT_URL}
+            value={event?.rsvpUrl ?? ""}
+            placeholder="https://"
+            class={field}
+        />
+    </div>
+
+    <div class="mt-6">
+        <label for="ev-slug" class={label}>Address of the page</label>
+        <div class="mt-2 flex items-center gap-1">
+            <span class="text-ink-500 dark:text-ink-400 shrink-0">/events/</span>
+            <input
+                id="ev-slug"
+                type="text"
+                maxlength={80}
+                value={event?.slug ?? ""}
+                placeholder="made from the date and the title"
+                class={`${field} mt-0`}
+            />
+        </div>
+        <p class={hint}>
+            Leave it empty and it is made from the date and the title, like
+            <code>2026-12-05-saturday-morning-fly-in</code>. An event that
+            already has one keeps it when you edit the title, because this is
+            the URL people paste into Discord. Changing it here breaks any link
+            anybody already has.
+        </p>
+    </div>
+
+    <div class="mt-8 border-t border-ink-200 dark:border-ink-700 pt-6">
+        <label class="flex items-start gap-3">
+            <input
+                id="ev-invite"
+                type="checkbox"
+                checked={isInvite}
+                class="mt-1 size-4 shrink-0 accent-rust-600"
+                x-model="inviteOnly"
+            />
+            <span>
+                <span class="font-semibold text-ink-900 dark:text-ink-100">
+                    {INVITE_LABEL}: only the guests below can see this
+                </span>
+                <span class={`${hint} mt-1 block`}>
+                    Off is an ordinary club event: it goes on /events for
+                    everybody, on the front page, and into the subscribed
+                    calendar feed. On, it is reachable only by the members you
+                    tick and by an admin. It is not on /events for anybody else,
+                    not on the front page or /join, and{" "}
+                    <strong class="font-semibold">
+                        not in the .ics feed at all, not even for its own
+                        guests
+                    </strong>
+                    , because a calendar app fetches that feed without signing in
+                    and there is no way to send one person a different copy. Your
+                    guests use Add to calendar on the event page instead.
+                </span>
+                <span class={`${hint} mt-2 block`}>
+                    Worth ticking before you fill in the address rather than
+                    after. An event at somebody's house that is listed for even
+                    a minute has put that address on a public page, in the feed,
+                    and in the structured data a search engine reads, and
+                    turning this on afterwards does not take it back.
+                </span>
+            </span>
+        </label>
+
+        <div x-show="inviteOnly" x-cloak class="mt-6">
+            <p class="font-semibold text-ink-900 dark:text-ink-100">
+                Guests ({members.length === 0 ? "nobody has signed in yet" : "up to " + MAX_GUESTS})
+            </p>
+            <p class={hint}>
+                Members, by the handle Discord shows. The list is saved as member
+                ids, so somebody renaming themselves on Discord does not change
+                who is invited. A guest has to be signed in to open the page; if
+                they are not, the link sends them to sign in and then back to it.
+            </p>
+
+            {
+                missingGuests > 0 && (
+                    <p class="mt-3 border-l-2 border-signal-500 bg-white px-4 py-3 text-sm text-ink-800 dark:bg-ink-900 dark:text-ink-200">
+                        <strong class="font-semibold">
+                            {missingGuests}{" "}
+                            {missingGuests === 1 ? "guest is" : "guests are"} no
+                            longer in the roster.
+                        </strong>{" "}
+                        The event is still gated on them, and there is no
+                        checkbox to show you because they are not members any
+                        more. Saving this form drops them.
+                    </p>
+                )
+            }
+
+            {
+                members.length === 0 ? (
+                    <p class="mt-3 text-sm text-ink-600 dark:text-ink-300">
+                        Nobody has signed in to the site yet, so there is nobody
+                        to invite. An event with an empty guest list is visible
+                        to admins and to nobody else, which is a safe place to
+                        leave it while you sort that out.
+                    </p>
+                ) : (
+                    <div class="mt-3">
+                        <input
+                            type="search"
+                            placeholder="Filter by handle"
+                            class={field}
+                            x-model="filter"
+                        />
+                        <ul
+                            class="mt-3 max-h-72 overflow-y-auto border border-ink-200 dark:border-ink-800"
+                        >
+                            {members.map((member) => (
+                                /* The handle goes in a data attribute and
+                                   the filter reads it from there. It must NOT
+                                   be interpolated into the x-show expression:
+                                   a handle is a string one member typed into
+                                   Discord, Alpine evaluates that attribute as
+                                   JavaScript, and generating code from it
+                                   would put the one untrusted string on this
+                                   page into an eval. As an attribute it is
+                                   escaped as text and read as data. */
+                                <li
+                                    class="border-b border-ink-100 last:border-b-0 dark:border-ink-800"
+                                    data-handle={member.handle}
+                                    x-show="matches($el.dataset.handle)"
+                                >
+                                    <label class="flex items-center gap-3 px-3 py-2">
+                                        <input
+                                            type="checkbox"
+                                            value={member.id}
+                                            checked={invited.has(member.id)}
+                                            class="ev-guest size-4 shrink-0 accent-rust-600"
+                                        />
+                                        <span class="text-ink-900 dark:text-ink-100">
+                                            {member.handle}
+                                        </span>
+                                    </label>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )
+            }
+        </div>
+    </div>
+
+    <div class="mt-8 border-t border-ink-200 dark:border-ink-700 pt-6">
+        <label class="flex items-start gap-3">
+            <input
+                id="ev-cancelled"
+                type="checkbox"
+                checked={event?.cancelled ?? false}
+                class="mt-1 size-4 shrink-0 accent-rust-600"
+            />
+            <span>
+                <span class="font-semibold text-ink-900 dark:text-ink-100">
+                    This session is cancelled
+                </span>
+                <span class={`${hint} mt-1 block`}>
+                    Ticking this is how a cancellation reaches somebody who is
+                    not looking at the website. The event keeps its page and
+                    stays in the subscribed calendar feed, marked cancelled, so
+                    anybody who already added it gets the update; deleting it
+                    instead is the one thing that cannot reach them, because a
+                    calendar client keeps an entry it simply stops being sent.
+                    /events keeps it in Upcoming with a Cancelled label rather
+                    than hiding it, since somebody who turns up anyway is
+                    somebody the page failed. The front page and /join step
+                    over it when they pick the next session. Say it in Discord
+                    too: a feed only reaches the people who subscribed to one.
+                </span>
+            </span>
+        </label>
+    </div>
+
+    <div class="mt-8 border-t border-ink-200 dark:border-ink-700 pt-6">
+        <button
+            id="ev-save"
+            type="submit"
+            class="rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition cursor-pointer disabled:opacity-50"
+        >
+            {event ? "Save changes" : "Create event"}
+        </button>
+        <span id="ev-note" class="ml-3 text-sm text-ink-500 dark:text-ink-400"></span>
+        <p
+            id="ev-error"
+            class="hidden mt-4 rounded border border-danger-300 dark:border-danger-900 bg-danger-50 dark:bg-danger-950 px-4 py-3 text-danger-700 dark:text-danger-300"
+        >
+        </p>
+    </div>
+</form>
+
+<script>
+    const form = document.getElementById("event-form") as HTMLFormElement | null;
+    if (form) {
+        const endpoint = form.dataset.endpoint ?? "/api/events";
+        const method = form.dataset.method ?? "POST";
+        const save = document.getElementById("ev-save") as HTMLButtonElement;
+        const note = document.getElementById("ev-note") as HTMLElement;
+        const error = document.getElementById("ev-error") as HTMLElement;
+
+        const checked = (id: string): boolean => {
+            const el = document.getElementById(id) as HTMLInputElement | null;
+            return el ? el.checked : false;
+        };
+
+        /**
+         * The ticked guests, in the order the picker lists them.
+         *
+         * Read off the DOM rather than kept in the Alpine state, so the one
+         * description of who is ticked is the checkboxes themselves. The filter
+         * box uses `x-show`, which hides a row without unmounting it, so a
+         * guest ticked and then filtered out of view is still ticked and still
+         * submitted. That is the behaviour somebody expects from a search box
+         * and it is worth knowing it is not an accident.
+         */
+        const guests = (): string[] =>
+            Array.from(
+                document.querySelectorAll<HTMLInputElement>("input.ev-guest:checked"),
+            ).map((el) => el.value);
+
+        const value = (id: string): string => {
+            const el = document.getElementById(id) as
+                | HTMLInputElement
+                | HTMLTextAreaElement
+                | null;
+            return el ? el.value : "";
+        };
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            error.classList.add("hidden");
+            error.textContent = "";
+            save.disabled = true;
+            note.textContent = "Saving...";
+
+            try {
+                const res = await fetch(endpoint, {
+                    method,
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({
+                        title: value("ev-title"),
+                        // A date and a wall clock, with no offset. The server
+                        // works out which one Denver was on that day.
+                        date: value("ev-date"),
+                        startTime: value("ev-start"),
+                        endTime: value("ev-end"),
+                        location: value("ev-location"),
+                        address: value("ev-address"),
+                        lat: value("ev-lat"),
+                        lng: value("ev-lng"),
+                        description: value("ev-description"),
+                        body: value("ev-body"),
+                        rsvpUrl: value("ev-rsvp"),
+                        slug: value("ev-slug"),
+                        cancelled: checked("ev-cancelled"),
+                        // Always sent, both of them. The guest list goes up
+                        // even when the event is listed, because the list is
+                        // kept rather than cleared when the tick comes off
+                        // (see EventInput.guests), so an admin who unticks it
+                        // to look at the public page still has the names when
+                        // they tick it back.
+                        visibility: checked("ev-invite") ? "invite" : "listed",
+                        guests: guests(),
+                    }),
+                });
+
+                const body = (await res.json()) as {
+                    error?: string;
+                    event?: { id?: string; slug?: string };
+                    created?: boolean;
+                };
+
+                if (!res.ok) {
+                    note.textContent = "";
+                    error.textContent =
+                        body.error ?? "That did not save. Try again in a moment.";
+                    error.classList.remove("hidden");
+                    return;
+                }
+
+                // A new event goes to its own edit page, so the next thing on
+                // screen is the thing that was just made rather than an empty
+                // form that looks like nothing happened.
+                if (body.created && body.event?.id) {
+                    window.location.href = `/admin/events/${body.event.id}`;
+                    return;
+                }
+
+                const slug = body.event?.slug ?? "";
+                note.textContent = slug ? `Saved. It is at /events/${slug}` : "Saved.";
+                const slugField = document.getElementById("ev-slug") as HTMLInputElement | null;
+                if (slugField && slug) slugField.value = slug;
+            } catch {
+                note.textContent = "";
+                error.textContent = "That did not save. Check your connection and try again.";
+                error.classList.remove("hidden");
+            } finally {
+                save.disabled = false;
+            }
+        });
+    }
+</script>

@@ -1,0 +1,276 @@
+---
+import Layout from "../components/Layout.astro";
+import { BEACONS } from "../lib/signal/beacons";
+
+/**
+ * The board, and the end of Find The Signal.
+ *
+ * Nothing on this site links here. It is out of the sitemap (see
+ * `astro.config.mjs`), it carries `noindex`, and the only two ways in are the
+ * readout that appears after a first find and a comment in `/robots.txt` for
+ * whoever reads those. That is the whole reason it can be a hint board: a
+ * reader who has not started the hunt will never see a page listing the
+ * hiding places.
+ *
+ * Two decisions worth writing down.
+ *
+ * **Hints arrive as you earn them.** The board names all five beacons always,
+ * because a hunt where you cannot see how much is left is a maze. The riddles
+ * are rationed: one while you are at zero, and after that one riddle per
+ * beacon already in hand. Printing all five riddles to somebody who guessed
+ * the URL would hand over the game, and printing none to somebody stuck on
+ * the last one is how a game gets abandoned.
+ *
+ * **It is a client side game and it says so.** The tally is localStorage, the
+ * gate is a comparison in a script, and every word of the phrase is in a
+ * bundle the reader can open. None of that is worth defending: there is
+ * nothing here to protect, and a server round trip per beacon would turn a
+ * hidden thing into telemetry about who is playing with the footer. Somebody
+ * who reads the bundle to skip ahead has done a more interesting version of
+ * the hunt than the one on offer, so they are welcome to it.
+ */
+
+const description = "Beacon board.";
+---
+
+<Layout title="Signal" description={description} noindex>
+    <section class="bg-ink-900 text-white">
+        <div class="mx-auto max-w-3xl px-6 py-20">
+            <p class="osd text-rust-400" data-signal-tally>Beacon board</p>
+            <h1
+                class="mt-3 text-4xl font-bold leading-tight md:text-5xl xl:text-6xl"
+            >
+                Find The Signal.
+            </h1>
+            <div class="mt-6 space-y-4 text-lg text-ink-300">
+                <p>
+                    A quad went down somewhere on this website. The video is
+                    gone and the beeper is still going, which is the part of a
+                    bad run where everybody puts their goggles down and starts
+                    walking.
+                </p>
+                <p>Five beacons, go find them.</p>
+            </div>
+        </div>
+    </section>
+
+    <section
+        class="bg-ink-50 py-20 text-ink-900 dark:bg-ink-950 dark:text-ink-100"
+    >
+        <div class="mx-auto max-w-3xl px-6">
+            <ol class="space-y-6">
+                {
+                    BEACONS.map((beacon) => (
+                        <li
+                            data-beacon={beacon.id}
+                            class="rounded-xl border border-ink-200 bg-white p-6 dark:border-ink-800 dark:bg-ink-900"
+                        >
+                            <p class="osd flex items-center gap-3 text-ink-500 dark:text-ink-400">
+                                {/* Swapped by the script for a tick once this
+                                one is in. A dot and not an empty box, because
+                                the board is a receiver and not a checklist. */}
+                                <span aria-hidden="true" data-mark>
+                                    &middot;
+                                </span>
+                                <span data-state>Still out there</span>
+                            </p>
+                            <h2 class="mt-3 font-display text-xl font-bold">
+                                {beacon.name}
+                            </h2>
+                            {/* Both of these ship in the markup and the script
+                            shows one of them. The riddle is hidden rather than
+                            absent so the board needs no second request to
+                            reveal it, and the heard line is the same string
+                            the toast printed when it landed. */}
+                            <p
+                                data-where
+                                class="mt-2 hidden text-lg text-ink-700 dark:text-ink-300"
+                            >
+                                {beacon.where}
+                            </p>
+                            <p
+                                data-heard
+                                class="osd mt-2 hidden text-success-700 dark:text-success-400"
+                            >
+                                {beacon.heard}
+                            </p>
+                        </li>
+                    ))
+                }
+            </ol>
+
+            {/* The prize. Empty in the markup on purpose: the phrase is
+            assembled in the script from the beacons actually held, so it is
+            not sitting in the page source of a board anybody can open. */}
+            <div
+                data-signal-prize
+                class="mt-12 hidden rounded-xl border border-rust-500 bg-white p-8 dark:bg-ink-900"
+            >
+                <p class="osd text-rust-600 dark:text-rust-400">
+                    All five in
+                </p>
+                <h2 class="mt-3 text-2xl font-bold md:text-3xl">
+                    Here is what the beacons were spelling.
+                </h2>
+                <p
+                    data-signal-phrase
+                    class="mt-6 font-mono text-2xl font-semibold tracking-wide text-rust-600 md:text-3xl dark:text-rust-400"
+                >
+                </p>
+                <div class="mt-6 space-y-4 text-lg text-ink-700 dark:text-ink-300">
+                    <p>
+                        It is a working ExpressLRS binding phrase, and it is
+                        published on purpose: it belongs to nobody, so putting
+                        it on a radio binds that radio to a receiver somebody
+                        else set the same five words on, and to nothing else.
+                        Members can set it from the browser on <a
+                            href="/tools/bind-phrase"
+                            class="text-rust-600 underline underline-offset-4 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                            >the bind phrase tool</a
+                        >.
+                    </p>
+                    <p>
+                        It is also the thing this club is actually about.
+                        Flying is better with people around: somebody to spot
+                        for you, somebody to swap packs with, and somebody who
+                        walks out with you when a quad goes down in the weeds.
+                    </p>
+                </div>
+                <div class="mt-8">
+                    <a
+                        href="/join"
+                        class="inline-flex items-center justify-center rounded-full bg-rust-500 px-6 py-3 font-display text-sm font-semibold uppercase tracking-[0.08em] text-white transition hover:bg-rust-600"
+                    >
+                        Come fly with us
+                    </a>
+                </div>
+            </div>
+
+            {/* Start over. Shown once somebody holds a beacon, and it asks
+            before it clears, because the tally is the only record of the
+            finds and a stray tap should not cost somebody the hunt. It clears
+            the tally and nothing else, through the same `pc.forget()` the
+            console offers, then reloads so the board redraws from zero. */}
+            <div data-signal-reset class="mt-12 hidden">
+                <button
+                    type="button"
+                    data-signal-reset-button
+                    class="rounded border border-ink-300 px-4 py-2 text-sm font-semibold text-ink-700 transition hover:border-ink-400 hover:text-ink-900 cursor-pointer dark:border-ink-600 dark:text-ink-300 dark:hover:border-ink-500 dark:hover:text-ink-100"
+                >
+                    Reset the hunt
+                </button>
+            </div>
+        </div>
+    </section>
+</Layout>
+
+<script>
+    import {
+        BEACONS,
+        PHRASE,
+        SIGNAL_EVENT,
+        STORAGE_KEY,
+        isComplete,
+    } from "../lib/signal/beacons";
+
+    /** The same read the readout does, kept to the same two rules: unreadable
+        storage is not an error, and an id this build does not know about does
+        not count towards the total. */
+    function held(): string[] {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed)
+                ? parsed.filter((id) => BEACONS.some((b) => b.id === id))
+                : [];
+        } catch {
+            return [];
+        }
+    }
+
+    /**
+     * Draw the board from the tally, from scratch every time.
+     *
+     * It runs on load and again whenever the tally changes: a beacon found on
+     * this page (the footer's scan and patch are here too, and so is the
+     * console), a find in another tab, or the reset button. Every row is put
+     * back to its shipped state first, so a redraw after a reset is the same
+     * board somebody arriving at zero would see.
+     */
+    function render() {
+        const ids = held();
+
+        /** One riddle at zero, then one per beacon in hand. See the note at
+            the top of this file for why the hints are rationed rather than
+            printed. */
+        let riddles = Math.max(1, ids.length);
+
+        const tally = document.querySelector("[data-signal-tally]");
+        if (tally) {
+            tally.textContent = `Beacon board · ${ids.length}/${BEACONS.length}`;
+        }
+
+        for (const beacon of BEACONS) {
+            const row = document.querySelector<HTMLElement>(
+                `[data-beacon="${beacon.id}"]`,
+            );
+            if (!row) continue;
+            const have = ids.includes(beacon.id);
+            const mark = row.querySelector("[data-mark]");
+            const state = row.querySelector("[data-state]");
+            const where = row.querySelector("[data-where]");
+            const heard = row.querySelector("[data-heard]");
+
+            if (mark) mark.textContent = have ? "✓" : "·";
+            where?.classList.add("hidden");
+            heard?.classList.toggle("hidden", !have);
+
+            if (have) {
+                if (state) state.textContent = "Picked up";
+                continue;
+            }
+
+            if (riddles > 0) {
+                riddles -= 1;
+                if (state) state.textContent = "Listening";
+                where?.classList.remove("hidden");
+            } else if (state) {
+                state.textContent = "Still out there";
+            }
+        }
+
+        // Assembled from the list rather than printed into the markup, so the
+        // board does not carry the answer for a reader who has not finished.
+        // `PHRASE` is that same join, and the check script asserts the two
+        // agree.
+        const complete = isComplete(ids);
+        const prize = document.querySelector("[data-signal-prize]");
+        const phrase = document.querySelector("[data-signal-phrase]");
+        if (phrase) phrase.textContent = complete ? PHRASE : "";
+        prize?.classList.toggle("hidden", !complete);
+
+        document
+            .querySelector("[data-signal-reset]")
+            ?.classList.toggle("hidden", ids.length === 0);
+    }
+
+    render();
+    window.addEventListener(SIGNAL_EVENT, render);
+    window.addEventListener("storage", (event) => {
+        if (event.key === STORAGE_KEY || event.key === null) render();
+    });
+
+    document
+        .querySelector("[data-signal-reset-button]")
+        ?.addEventListener("click", () => {
+            const ok = window.confirm(
+                "Clear every beacon you have found and start the hunt again?",
+            );
+            if (!ok) return;
+            // `forget` writes an empty tally, which fires the event above, so
+            // the board redraws at zero without a reload. Called directly too,
+            // in case the hunt's script has not taken over `pc` yet.
+            window.pc?.forget?.();
+            render();
+        });
+</script>

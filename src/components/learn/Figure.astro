@@ -1,0 +1,38 @@
+---
+/**
+ * The frame every animated figure on /learn sits in.
+ *
+ * Dark in both themes, like the hero, because the figures are drawn as a
+ * scope trace and an OSD: rust, bone and signal gold on the field colour from
+ * the patch. A figure that flipped to bone in light mode would need every
+ * trace colour twice, and a scope with a white screen reads as a printout.
+ *
+ * No title bar and no label line: the prose around a figure already says
+ * what it is, and a "Figure 1 · ..." strip across the top is spec sheet
+ * dressing. `label` is the figure's accessible name and is never shown.
+ */
+interface Props {
+    label: string;
+    caption?: string;
+}
+const { label, caption } = Astro.props;
+---
+
+<figure class="m-0 my-10">
+    <div
+        class="rounded-2xl bg-ink-950 text-ink-100 ring-1 ring-ink-800 shadow-2xl overflow-hidden"
+        role="group"
+        aria-label={label}
+    >
+        <div class="p-5 md:p-7">
+            <slot />
+        </div>
+    </div>
+    {
+        caption && (
+            <figcaption class="mt-3 text-sm text-ink-600 dark:text-ink-400">
+                {caption}
+            </figcaption>
+        )
+    }
+</figure>

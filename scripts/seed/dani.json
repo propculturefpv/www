@@ -1,0 +1,49 @@
+{
+  "_": "Dani's profile, for scripts/seed-profile.mjs. The member id is theirs out of the members table. Every empty string below is a field nobody has told me the answer to yet: fill them in or leave them, since the profile page prints only what is there and a blank field never appears. Nothing here is a guess.",
+  "memberId": "xz6y1tqdh3sdyq4svbb0",
+  "handle": "Dani",
+  "pilotName": "Dani Haas",
+  "slug": "dani",
+  "bio": "",
+  "homeField": "",
+  "flyingSince": 0,
+  "radio": "",
+  "videoSystem": "",
+  "links": [],
+  "videos": [],
+  "visibility": "listed",
+  "aircraft": [
+    {
+      "name": "Lazarus",
+      "kind": "",
+      "videoSystem": "",
+      "notes": "",
+      "frame": "",
+      "motors": "",
+      "stack": "",
+      "esc": "",
+      "props": "",
+      "vtx": "",
+      "camera": "",
+      "receiver": "",
+      "battery": "",
+      "weight": ""
+    },
+    {
+      "name": "Skye",
+      "kind": "",
+      "videoSystem": "",
+      "notes": "",
+      "frame": "",
+      "motors": "",
+      "stack": "",
+      "esc": "",
+      "props": "",
+      "vtx": "",
+      "camera": "",
+      "receiver": "",
+      "battery": "",
+      "weight": ""
+    }
+  ]
+}

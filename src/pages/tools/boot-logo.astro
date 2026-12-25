@@ -1,0 +1,284 @@
+---
+import Layout from "../../components/Layout.astro";
+
+const title = "Boot Logo";
+const description =
+    "Put the club badge on the screen your quad shows at power-up. Plug it in and this writes it for you, or download the file and do it in Configurator.";
+
+// Gated like every tool here, and gated pages cannot be prerendered: a static
+// build is served straight off assets and the middleware never sees the visit.
+export const prerender = false;
+---
+
+<Layout title={title} description={description}>
+    <div class="max-w-3xl mx-auto px-6">
+        <div class="py-12 lg:py-16">
+            <p
+                class="uppercase tracking-wide text-sm font-bold text-rust-600 dark:text-rust-400"
+            >
+                Prop Culture
+            </p>
+            <h1
+                class="text-4xl lg:text-5xl font-bold text-ink-900 dark:text-ink-100 mt-2"
+            >
+                {title}
+            </h1>
+            <p class="max-w-2xl mt-6 text-lg text-ink-600 dark:text-ink-300">
+                This is the screen your quad shows for the first few seconds
+                after you plug in a pack, with the club badge on it instead of
+                the Betaflight bee. Plug the quad into this computer and the
+                button below writes it for you.
+            </p>
+
+            <img
+                src="/boot-logo/preview.png"
+                alt="A quad's startup screen over live video, showing a propeller roundel and the words PROP CULTURE"
+                width="1080"
+                height="702"
+                class="mt-8 w-full rounded border border-ink-200 dark:border-ink-800"
+            />
+
+            <!-- ------------------------------------------------ write it -->
+            <h2
+                class="mt-12 text-2xl font-bold text-ink-900 dark:text-ink-100"
+            >
+                Put It On Your Quad
+            </h2>
+            <p class="mt-3 text-ink-600 dark:text-ink-300">
+                Props off, and plug the flight controller into USB. You don't
+                need a pack. If you have Betaflight Configurator open in
+                another tab, close it first: it holds the port and your quad
+                will look dead to this page.
+            </p>
+
+            <div
+                id="unsupported"
+                class="hidden mt-6 rounded border border-ink-300 dark:border-ink-700 p-5 text-ink-600 dark:text-ink-300"
+            >
+                This browser can't talk to a flight controller. Chrome and Edge
+                can; Safari and Firefox can't. Use the download below instead,
+                it gets you to exactly the same place.
+            </div>
+
+            <div id="writer" class="hidden mt-6">
+                <button
+                    id="go"
+                    type="button"
+                    class="rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition cursor-pointer disabled:opacity-50"
+                >
+                    Connect and write
+                </button>
+
+                <div
+                    id="status"
+                    class="hidden mt-5 rounded border border-ink-300 dark:border-ink-700 p-5"
+                >
+                    <p
+                        id="step"
+                        class="font-semibold text-ink-900 dark:text-ink-100"
+                    >
+                    </p>
+                    <div
+                        id="bar-track"
+                        class="hidden mt-3 h-2 rounded bg-ink-200 dark:bg-ink-800 overflow-hidden"
+                    >
+                        <div
+                            id="bar"
+                            class="h-full w-0 bg-rust-600 transition-all"
+                        >
+                        </div>
+                    </div>
+                    <p
+                        id="detail"
+                        class="mt-3 text-sm text-ink-600 dark:text-ink-300"
+                    >
+                    </p>
+                </div>
+            </div>
+
+            <!-- -------------------------------------------------- download -->
+            <h2
+                class="mt-12 text-2xl font-bold text-ink-900 dark:text-ink-100"
+            >
+                Or Download It
+            </h2>
+            <p class="mt-3 text-ink-600 dark:text-ink-300">
+                Same badge, fitted by hand. The analog file is the one
+                Configurator wants. Heads up that it looks like it has a bright
+                green background: that's deliberate, green is how Betaflight is
+                told a pixel is see-through.
+            </p>
+
+            <ul class="mt-5 space-y-2">
+                <li>
+                    <a
+                        href="/boot-logo/prop-culture-boot-logo.png"
+                        download
+                        class="text-rust-600 dark:text-rust-400 font-semibold hover:underline"
+                        >Analog, 288&times;72</a
+                    >
+                    <span class="text-ink-600 dark:text-ink-300"
+                        >&mdash; for Configurator's Font Manager</span
+                    >
+                </li>
+                <li>
+                    <a
+                        href="/boot-logo/prop-culture-boot-logo-hdzero-720p.png"
+                        download
+                        class="text-rust-600 dark:text-rust-400 font-semibold hover:underline"
+                        >HDZero, 720p</a
+                    >
+                    <span class="text-ink-600 dark:text-ink-300"
+                        >&mdash; in colour, for the goggle font</span
+                    >
+                </li>
+                <li>
+                    <a
+                        href="/boot-logo/prop-culture-boot-logo-hdzero-1080p.png"
+                        download
+                        class="text-rust-600 dark:text-rust-400 font-semibold hover:underline"
+                        >HDZero, 1080p</a
+                    >
+                </li>
+            </ul>
+
+            <details
+                class="mt-10 rounded border border-ink-200 dark:border-ink-800 p-5"
+            >
+                <summary
+                    class="font-semibold text-ink-900 dark:text-ink-100 cursor-pointer"
+                    >Fitting it by hand, and how any of this works</summary
+                >
+                <div
+                    class="mt-4 space-y-4 text-ink-600 dark:text-ink-300 text-sm"
+                >
+                    <p>
+                        <strong class="text-ink-900 dark:text-ink-100"
+                            >Analog, in Configurator.</strong
+                        > Open the OSD tab, click Font Manager, and pick the font
+                        you already fly from the Font presets dropdown <em
+                            >before</em
+                        > you touch the logo. That order matters: Upload Font writes
+                        all 256 characters, so whatever is selected becomes your
+                        whole OSD. Pick the wrong one and every number and icon changes
+                        along with the logo. Then under Boot logo, choose the file,
+                        watch both checks go green, and click Upload Font. It takes
+                        about half a minute. Don't unplug partway.
+                    </p>
+                    <p>
+                        <strong class="text-ink-900 dark:text-ink-100"
+                            >HDZero.</strong
+                        > Your quad isn't involved, because the font lives in the
+                        goggles. Take the SD card out and look in <code
+                            >resource/OSD/FC/</code
+                        >. Ask in the club chat if you'd like the finished font
+                        files rather than the images; it's a two minute job.
+                    </p>
+                    <p>
+                        <strong class="text-ink-900 dark:text-ink-100"
+                            >DJI.</strong
+                        > Nothing yet. Those goggles keep their font to themselves.
+                    </p>
+                    <p>
+                        <strong class="text-ink-900 dark:text-ink-100"
+                            >Why there's no custom firmware.</strong
+                        > Betaflight doesn't store a boot logo picture anywhere.
+                        It builds that screen out of your OSD font, reading characters
+                        160 to 255 and laying them out 24 across and 4 down. So
+                        the badge is 96 font characters, and fitting it is a font
+                        write. The button above writes only those 96, which is why
+                        it never asks which font you run: the rest of yours is left
+                        exactly as it is.
+                    </p>
+                    <p>
+                        <strong class="text-ink-900 dark:text-ink-100"
+                            >Seeing it.</strong
+                        > Plug in a pack with the camera and VTX connected and look
+                        through your goggles. It holds for about four seconds. There's
+                        no way to read a font back off a board, so that look is the
+                        only check there is.
+                    </p>
+                </div>
+            </details>
+        </div>
+    </div>
+</Layout>
+
+<script>
+    import { badgeCharacters } from "../../lib/bootlogo/badge.mjs";
+    import { applyBootLogo } from "../../lib/bootlogo/apply.mjs";
+    import { osdExplanation } from "../../lib/bootlogo/msp.mjs";
+    import { openBoard, serialSupported } from "../../lib/bootlogo/serial.mjs";
+
+    const el = (id) => document.getElementById(id);
+    const writer = el("writer");
+    const unsupported = el("unsupported");
+
+    if (serialSupported()) {
+        writer.classList.remove("hidden");
+    } else {
+        unsupported.classList.remove("hidden");
+    }
+
+    const go = el("go");
+    const status = el("status");
+    const step = el("step");
+    const detail = el("detail");
+    const barTrack = el("bar-track");
+    const bar = el("bar");
+
+    function say(message, note = "") {
+        status.classList.remove("hidden");
+        step.textContent = message;
+        detail.textContent = note;
+    }
+
+    go?.addEventListener("click", async () => {
+        go.disabled = true;
+        bar.style.width = "0%";
+        barTrack.classList.add("hidden");
+        say("Waiting for you to pick the board");
+
+        let transport = null;
+        try {
+            transport = await openBoard();
+        } catch (err) {
+            // Cancelling the browser's own picker is not a failure worth shouting about.
+            say(
+                err?.name === "NotFoundError"
+                    ? "No board picked."
+                    : "Couldn't open that board.",
+                err?.name === "NotFoundError" ? "" : String(err?.message ?? err),
+            );
+            go.disabled = false;
+            return;
+        }
+
+        try {
+            const result = await applyBootLogo(transport, badgeCharacters(), {
+                onStep: (s) => say(s),
+                onProgress: (done, total) => {
+                    barTrack.classList.remove("hidden");
+                    bar.style.width = `${Math.round((done / total) * 100)}%`;
+                    detail.textContent = `${done} of ${total} characters. The OSD goes blank while this runs, which is the chip being told to stop drawing, not a fault.`;
+                },
+            });
+            say(
+                result.craft
+                    ? `Done. ${result.craft} has the badge.`
+                    : "Done.",
+                "Plug in a pack with the camera and VTX and watch the first few seconds.",
+            );
+        } catch (err) {
+            barTrack.classList.add("hidden");
+            if (err?.kind) {
+                say("Nothing to write on this quad.", osdExplanation(err.kind));
+            } else {
+                say("Stopped.", String(err?.message ?? err));
+            }
+        } finally {
+            await transport.close();
+            go.disabled = false;
+        }
+    });
+</script>

@@ -1,0 +1,350 @@
+---
+import Layout from "../../../components/Layout.astro";
+import { isClipId } from "../../../lib/clips/id";
+import { humanRemaining, secondsRemaining } from "../../../lib/clips/meta";
+import { TTL_DAYS } from "../../../lib/clips/config";
+import { clipEnv, loadClip } from "../../../lib/clips/store";
+import { readViewer } from "../../../lib/auth/viewer";
+import { authEnv, hasDownloaded } from "../../../lib/auth/store";
+
+export const prerender = false;
+
+const { id } = Astro.params;
+const env = clipEnv();
+
+type State = "ok" | "missing" | "expired" | "nobackend";
+let state: State = "missing";
+let clip = null;
+
+if (!env) {
+    state = "nobackend";
+} else if (isClipId(id)) {
+    const found = await loadClip(env, id);
+    state = found.state === "ok" ? "ok" : found.state;
+    if (found.state === "ok") clip = found.clip;
+}
+
+const viewer = await readViewer(Astro.request);
+
+// The one club rule this page enforces on the server: signed out gets a
+// sign-in prompt, signed in gets one live download until the ledger says
+// otherwise.
+let alreadyDownloaded = false;
+if (state === "ok" && viewer.signedIn) {
+    const aenv = authEnv();
+    if (aenv) alreadyDownloaded = await hasDownloaded(aenv, id, viewer.session.memberId);
+}
+type DownloadState = "signed-out" | "available" | "used";
+const downloadState: DownloadState = !viewer.signedIn
+    ? "signed-out"
+    : alreadyDownloaded
+      ? "used"
+      : "available";
+
+if (state !== "ok") {
+    // A clip that has aged out is gone, not hidden, so 410 rather than 404. It
+    // is the difference between "you mistyped this" and "you are too late",
+    // and it is the only thing that tells a crawler not to keep trying.
+    Astro.response.status = state === "expired" ? 410 : 404;
+}
+
+const videoUrl = `/c/${id}/video`;
+const posterUrl = `/c/${id}/poster.jpg`;
+const absolute = (path: string) => new URL(path, Astro.site).toString();
+
+const title = clip?.meta.title || clip?.meta.filename || "Clip";
+const remaining = clip ? humanRemaining(clip.meta) : "";
+const description = clip
+    ? `A clip shared on Prop Culture. It is deleted ${remaining} from now.`
+    : "This clip is not here any more.";
+
+
+import { formatSize, formatDuration } from "../../../lib/clips/format.js";
+---
+
+<Layout title={title} description={description}>
+    <Fragment slot="structured-data">
+        {/* Unlisted, so keep it out of the index. The link is the only key. */}
+        <meta name="robots" content="noindex, nofollow" />
+        {
+            clip && (
+                <Fragment>
+                    <meta property="og:video" content={absolute(videoUrl)} />
+                    <meta property="og:video:secure_url" content={absolute(videoUrl)} />
+                    <meta property="og:video:type" content={clip.meta.contentType} />
+                    {clip.meta.width > 0 && (
+                        <meta property="og:video:width" content={String(clip.meta.width)} />
+                    )}
+                    {clip.meta.height > 0 && (
+                        <meta property="og:video:height" content={String(clip.meta.height)} />
+                    )}
+                    <meta property="og:image" content={absolute(posterUrl)} />
+                    <meta name="twitter:card" content="player" />
+                    <meta name="twitter:player:stream" content={absolute(videoUrl)} />
+                </Fragment>
+            )
+        }
+    </Fragment>
+
+    <div class="max-w-4xl mx-auto px-6 py-12 lg:py-16">
+        {
+            state === "ok" && clip && (
+                <div>                    <p class="uppercase tracking-wide text-sm font-bold text-rust-600 dark:text-rust-400">
+                        Prop Culture
+                    </p>
+                    <h1 class="text-3xl lg:text-4xl font-bold text-ink-900 dark:text-ink-100 mt-2 break-words">
+                        {title}
+                    </h1>
+
+                    <div class="mt-6 rounded overflow-hidden bg-black">
+                        <video
+                            class="w-full max-h-[70vh] bg-black"
+                            controls
+                            playsinline
+                            preload="metadata"
+                            poster={posterUrl}
+                            src={videoUrl}
+                        />
+                    </div>
+
+                    <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-500 dark:text-ink-400">
+                        <span>{formatSize(clip.size)}</span>
+                        {clip.meta.duration > 0 && <span>{formatDuration(clip.meta.duration)}</span>}
+                        {clip.meta.width > 0 && (
+                            <span>
+                                {clip.meta.width}x{clip.meta.height}
+                            </span>
+                        )}
+                        <span class="text-ink-900 dark:text-ink-100 font-semibold">
+                            Deleted in <span id="remaining" data-expires={clip.meta.expiresAt}>{remaining}</span>
+                        </span>
+                    </div>
+
+                    <div class="mt-6 flex flex-wrap gap-3">
+                        {
+                            downloadState === "signed-out" && (
+                                <a
+                                    id="download"
+                                    href={`/api/auth/discord/start?next=${encodeURIComponent(`/c/${id}`)}`}
+                                    class="rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition"
+                                >
+                                    Sign in to download
+                                </a>
+                            )
+                        }
+                        {
+                            downloadState === "available" && (
+                                <button
+                                    id="download"
+                                    type="button"
+                                    data-download-url={`/c/${id}/download`}
+                                    data-filename={clip.meta.filename || `${title}`}
+                                    class="rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition cursor-pointer disabled:opacity-50"
+                                >
+                                    Download
+                                </button>
+                            )
+                        }
+                        {
+                            downloadState === "used" && (
+                                <button
+                                    id="download"
+                                    type="button"
+                                    disabled
+                                    class="rounded bg-rust-600 text-white font-semibold px-5 py-2.5 opacity-50 cursor-not-allowed"
+                                >
+                                    Download used
+                                </button>
+                            )
+                        }
+                        <button
+                            id="copy"
+                            type="button"
+                            class="rounded border border-ink-300 dark:border-ink-600 hover:border-rust-500 dark:hover:border-rust-400 font-semibold px-5 py-2.5 transition cursor-pointer"
+                            >Copy link</button
+                        >
+                        {/* Shown only once a token for this clip turns up in
+                        this browser's storage, so it is absent for everyone the
+                        link was sent to. */}
+                        <button
+                            id="remove"
+                            type="button"
+                            data-id={id}
+                            class="hidden rounded border border-danger-300 dark:border-danger-800 text-danger-700 dark:text-danger-400 hover:border-danger-500 font-semibold px-5 py-2.5 transition cursor-pointer disabled:opacity-50"
+                            >Delete now</button
+                        >
+                    </div>
+
+                    <p
+                        id="download-note"
+                        class="mt-3 text-sm text-ink-500 dark:text-ink-400"
+                    >
+                        {downloadState === "signed-out" &&
+                            "Watching needs no account. Downloading does."}
+                        {downloadState === "available" &&
+                            "You can download this once."}
+                        {downloadState === "used" &&
+                            "You have already taken your copy."}
+                    </p>
+
+                    <p
+                        id="err"
+                        class="hidden mt-4 text-sm text-danger-600 dark:text-danger-400"
+                    >
+                    </p>
+
+                    <p class="mt-8 text-sm text-ink-500 dark:text-ink-400 max-w-2xl">
+                        Clips put here are deleted after {TTL_DAYS} days, link and
+                        all. Save a copy if you want to keep it. Anyone with the
+                        link can watch it until then, so treat the link as the
+                        thing worth being careful with.
+                    </p>
+                </div>
+            )
+        }
+
+        {
+            state !== "ok" && (
+                <div class="max-w-2xl">
+                    <p class="uppercase tracking-wide text-sm font-bold text-rust-600 dark:text-rust-400">
+                        Prop Culture
+                    </p>
+                    <h1 class="text-3xl lg:text-4xl font-bold text-ink-900 dark:text-ink-100 mt-2">
+                        {state === "expired" ? "That clip has expired" : "No clip here"}
+                    </h1>
+                    <p class="mt-6 text-lg text-ink-600 dark:text-ink-300">
+                        {state === "expired"
+                            ? `Clips are deleted ${TTL_DAYS} days after they go up, and this one has been. Ask whoever sent it for a fresh link.`
+                            : state === "nobackend"
+                              ? "Clip storage is not configured on this server."
+                              : `This link does not point at anything. Either it was mistyped, or the clip was deleted before its ${TTL_DAYS} days were up.`}
+                    </p>
+                    <a
+                        href="/tools/drop/"
+                        class="inline-block mt-8 rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition"
+                    >
+                        Share a clip
+                    </a>
+                </div>
+            )
+        }
+    </div>
+</Layout>
+
+<script>
+    import { humanRemaining } from "../../../lib/clips/countdown.js";
+    import { forget } from "../../../lib/clips/upload.js";
+
+    const $ = (id) => document.getElementById(id);
+    const remaining = $("remaining");
+
+    // Nothing below applies on the "no clip here" version of this page.
+    if (remaining) {
+        const expiresAt = Number(remaining.dataset.expires);
+
+        // The server rendered this once. A page left open on a phone overnight
+        // would otherwise still claim the clip has three days left.
+        const tick = () => (remaining.textContent = humanRemaining(expiresAt));
+        setInterval(tick, 30000);
+        tick();
+
+        $("copy").addEventListener("click", async () => {
+            try {
+                await navigator.clipboard.writeText(window.location.href);
+                $("copy").textContent = "Copied";
+                setTimeout(() => ($("copy").textContent = "Copy link"), 2000);
+            } catch {
+                $("err").textContent =
+                    "Could not reach the clipboard. Copy it out of the address bar.";
+                $("err").classList.remove("hidden");
+            }
+        });
+
+        // Only the "signed in, not yet downloaded" state renders a button with
+        // this data attribute. The signed-out state is a plain link to sign in,
+        // and the "used" state is a disabled button; neither needs a handler.
+        const download = $("download");
+        const downloadUrl = download?.dataset.downloadUrl;
+        if (download && downloadUrl) {
+            download.addEventListener("click", async () => {
+                const original = download.textContent;
+                download.disabled = true;
+                download.textContent = "Starting...";
+                $("err").classList.add("hidden");
+                try {
+                    const res = await fetch(downloadUrl, { method: "HEAD" });
+                    if (!res.ok) {
+                        const message =
+                            res.status === 401
+                                ? "Sign in to download this clip."
+                                : res.status === 403
+                                  ? "You have already downloaded this clip."
+                                  : res.status === 410
+                                    ? "This clip has expired."
+                                    : "Could not download that clip.";
+                        throw new Error(message);
+                    }
+                    // The browser does the saving, not this script. Reading
+                    // the response into a blob first held the whole clip in
+                    // memory with nothing on screen to show for it, so a
+                    // 1.4 GB clip looked like a frozen page. A link streams
+                    // straight to disk with the browser's own progress bar.
+                    //
+                    // The check above is a HEAD, which never spends the
+                    // download. This click is the one GET that does.
+                    const a = document.createElement("a");
+                    a.href = downloadUrl;
+                    a.download = download.dataset.filename || "clip";
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    download.textContent = "Download started";
+                    $("download-note").textContent =
+                        "Your browser is saving it. Check its downloads list for progress, and let it finish: this was your one download.";
+                } catch (e) {
+                    $("err").textContent = e.message;
+                    $("err").classList.remove("hidden");
+                    download.disabled = false;
+                    download.textContent = original;
+                }
+            });
+        }
+
+        const remove = $("remove");
+        const id = remove.dataset.id;
+        const token = (() => {
+            try {
+                return JSON.parse(localStorage.getItem("pc.clips") || "{}")[id] || "";
+            } catch {
+                return "";
+            }
+        })();
+
+        // Whoever uploaded this is the only person holding its token, so this is
+        // the only browser that gets the button at all.
+        if (token) remove.classList.remove("hidden");
+
+        remove.addEventListener("click", async () => {
+            remove.disabled = true;
+            remove.textContent = "Deleting...";
+            try {
+                const res = await fetch(`/api/clips/${id}`, {
+                    method: "DELETE",
+                    headers: { "x-clip-token": token },
+                });
+                // Already gone is the outcome we wanted either way.
+                if (!res.ok && res.status !== 404 && res.status !== 410) {
+                    const body = await res.json().catch(() => ({}));
+                    throw new Error(body.error || "Could not delete that clip.");
+                }
+                forget(id);
+                window.location.href = "/tools/drop/";
+            } catch (e) {
+                $("err").textContent = e.message;
+                $("err").classList.remove("hidden");
+                remove.disabled = false;
+                remove.textContent = "Delete now";
+            }
+        });
+    }
+</script>

@@ -1,0 +1,221 @@
+---
+import AdminShell from "../../components/AdminShell.astro";
+import LinkForm from "../../components/LinkForm.astro";
+import { adminRefusal, checkAdmin } from "../../lib/admin/config";
+import { LINK_CATEGORIES, linkCategory } from "../../lib/links/config";
+import { linkHost } from "../../lib/links/format";
+import { listLinks } from "../../lib/links/store";
+
+export const prerender = false;
+
+const gate = await checkAdmin(Astro.request);
+if (gate.state !== "admin") return adminRefusal(gate, Astro.url.pathname);
+const admin = gate.env;
+
+/**
+ * The links page, and the form that fills it.
+ *
+ * This reads `listLinks` and not `listedLinks`, so the drafts are here and
+ * nowhere else. The public page cannot ask for them: `loadListedLinks` is the
+ * only way /links reads the table and it calls the filtered statement.
+ *
+ * What this panel watches for is the same thing the events panel watches for,
+ * and it is worth more than it looks: **nothing breaks when the page is
+ * empty.** /links renders its own empty state, the footer link still works,
+ * and the only signal anybody gets is a page in the sitemap with nothing on
+ * it. So the counts and the warning below are the notice, rather than waiting
+ * for somebody to open the page and notice.
+ */
+const links = await listLinks(admin.db);
+const listed = links.filter((link) => link.visibility === "listed");
+const drafts = links.filter((link) => link.visibility === "unlisted");
+
+/**
+ * Entries pointing at the same host.
+ *
+ * Not an error and not refused: a friend's channel and their shop are two
+ * legitimate rows, which is why the column is unique on the whole address and
+ * not on the host. It is flagged because the other thing that produces it is
+ * somebody adding a crew twice from two different pages of the same site, and
+ * that renders as the same name twice on a public page.
+ */
+const hostCounts = new Map<string, number>();
+for (const link of links) {
+    const key = linkHost(link.url);
+    hostCounts.set(key, (hostCounts.get(key) ?? 0) + 1);
+}
+const doubled = [...hostCounts.entries()]
+    .filter(([, count]) => count > 1)
+    .map(([key]) => key);
+
+const cell = "px-3 py-2 align-top";
+const head =
+    "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-500 dark:text-ink-400";
+---
+
+<AdminShell
+    active="links"
+    title="Links"
+    blurb="Who is on /links, and the form that puts them there."
+>
+    {
+        listed.length === 0 && (
+            <p class="border-l-2 border-signal-500 bg-white px-4 py-3 text-sm text-ink-800 dark:bg-ink-900 dark:text-ink-200">
+                <strong class="font-semibold">/links has nothing on it.</strong>{" "}
+                The page renders, the footer link works, and every visitor who
+                follows it gets an empty list. Nothing is broken, which is
+                exactly why this is easy to miss. The table shipped empty on
+                purpose: who counts as a friend of this club is not a thing
+                anybody else gets to fill in.
+            </p>
+        )
+    }
+
+    {
+        doubled.length > 0 && (
+            <p class="mt-4 border-l-2 border-signal-500 bg-white px-4 py-3 text-sm text-ink-800 dark:bg-ink-900 dark:text-ink-200">
+                <strong class="font-semibold">
+                    More than one entry points at {doubled.join(", ")}.
+                </strong>{" "}
+                That is fine when it is somebody's channel and their shop. It is
+                worth a look when it is the same crew added twice from two
+                different pages, because that renders as the same name twice.
+            </p>
+        )
+    }
+
+    <section class="mt-10">
+        <h2 class="text-xl font-bold text-ink-900 dark:text-ink-100">Add a link</h2>
+        <p class="mt-2 max-w-2xl text-sm text-ink-600 dark:text-ink-300">
+            It is live the moment it saves. There is no deploy.
+        </p>
+        <div class="mt-6">
+            <LinkForm link={null} />
+        </div>
+    </section>
+
+    <section class="mt-14 border-t border-ink-200 dark:border-ink-800 pt-10">
+        <h2 class="text-xl font-bold text-ink-900 dark:text-ink-100">
+            On the page ({listed.length})
+        </h2>
+
+        {
+            listed.length > 0 && (
+                <div class="mt-4 overflow-x-auto border border-ink-200 dark:border-ink-800">
+                    <table class="w-full min-w-[46rem] border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-ink-100 dark:bg-ink-900">
+                                <th class={head}>Name</th>
+                                <th class={head}>Address</th>
+                                <th class={head}>Section</th>
+                                <th class={head}>Sort</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {listed.map((link) => (
+                                <tr class="border-t border-ink-200 odd:bg-white even:bg-ink-50 dark:border-ink-800 dark:odd:bg-ink-950 dark:even:bg-ink-900">
+                                    <td class={cell}>
+                                        <a
+                                            href={`/admin/links/${link.id}`}
+                                            class="font-semibold text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                                        >
+                                            {link.name}
+                                        </a>
+                                        {link.blurb ? (
+                                            <span class="block text-xs text-ink-500 dark:text-ink-400">
+                                                {link.blurb}
+                                            </span>
+                                        ) : (
+                                            <span class="block text-xs text-ink-500 dark:text-ink-400">
+                                                No blurb, so the card is just a name
+                                            </span>
+                                        )}
+                                    </td>
+                                    <td class={`${cell} font-mono text-xs`}>
+                                        {linkHost(link.url)}
+                                    </td>
+                                    <td class={cell}>
+                                        {linkCategory(link.category).title}
+                                    </td>
+                                    <td class={cell}>
+                                        {link.position ? (
+                                            link.position
+                                        ) : (
+                                            <span class="text-ink-500 dark:text-ink-400">
+                                                not pinned
+                                            </span>
+                                        )}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )
+        }
+    </section>
+
+    <section class="mt-12">
+        <h2 class="text-xl font-bold text-ink-900 dark:text-ink-100">
+            Not on the page ({drafts.length})
+        </h2>
+        <p class="mt-2 max-w-2xl text-sm text-ink-600 dark:text-ink-300">
+            Unlisted entries. Kept exactly as they were written and simply not
+            rendered, which is how somebody comes off /links without the blurb
+            being thrown away.
+        </p>
+        {
+            drafts.length > 0 && (
+                <ul class="mt-4 space-y-2">
+                    {drafts.map((link) => (
+                        <li class="text-sm">
+                            <a
+                                href={`/admin/links/${link.id}`}
+                                class="font-semibold text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                            >
+                                {link.name}
+                            </a>
+                            <span class="text-ink-500 dark:text-ink-400">
+                                {" "}
+                                · {linkHost(link.url)} ·{" "}
+                                {linkCategory(link.category).title}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            )
+        }
+    </section>
+
+    <section class="mt-12 border-t border-ink-200 dark:border-ink-800 pt-10">
+        <h2 class="text-xl font-bold text-ink-900 dark:text-ink-100">
+            The sections
+        </h2>
+        <p class="mt-2 max-w-2xl text-sm text-ink-600 dark:text-ink-300">
+            A heading only appears on /links when it has something under it, so
+            an empty section costs nothing. They print in this order.
+        </p>
+        <dl class="mt-4 max-w-2xl space-y-3 text-sm">
+            {
+                LINK_CATEGORIES.map((category) => (
+                    <div>
+                        <dt class="font-semibold text-ink-900 dark:text-ink-100">
+                            {category.title} (
+                            {
+                                links.filter(
+                                    (link) =>
+                                        linkCategory(link.category).slug ===
+                                        category.slug,
+                                ).length
+                            }
+                            )
+                        </dt>
+                        <dd class="text-ink-600 dark:text-ink-300">
+                            {category.blurb}
+                        </dd>
+                    </div>
+                ))
+            }
+        </dl>
+    </section>
+</AdminShell>

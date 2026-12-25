@@ -1,0 +1,293 @@
+---
+import AdminShell from "../../components/AdminShell.astro";
+import EventForm from "../../components/EventForm.astro";
+import { adminRefusal, checkAdmin } from "../../lib/admin/config";
+import { CANCELLED_LABEL, INVITE_LABEL, dateFmt, formatTimeRange } from "../../lib/events/format";
+import {
+    listEventGuests,
+    listEvents,
+    listMemberChoices,
+    splitEvents,
+    type EventRecord,
+} from "../../lib/events/store";
+
+export const prerender = false;
+
+const gate = await checkAdmin(Astro.request);
+if (gate.state !== "admin") return adminRefusal(gate, Astro.url.pathname);
+const admin = gate.env;
+
+const now = Date.now();
+
+/**
+ * The calendar, and the form that puts things on it.
+ *
+ * This panel used to read and not write, and said so at length: events were
+ * markdown in `src/content/events/`, the prose was reviewed in a pull request
+ * and lived in git history, and the panel printed frontmatter for somebody to
+ * paste into a new file. That was the wrong call. A console that hands you
+ * text to copy into a text editor is not a console, and adding a session
+ * should not need a deploy.
+ *
+ * So the calendar is a table now (`migrations/0009_events.sql`, which carries
+ * the full argument and the list of what was given up), and this page makes
+ * events. What it kept from the old version is the noticing, which is still
+ * worth more than it looks: **nothing breaks when the calendar runs out.**
+ * `/events` renders perfectly with an empty Upcoming list, the .ics feed is
+ * valid and empty, and the only signal anybody gets is that nobody turns up.
+ * The counts and the warnings below are watching for that.
+ */
+/**
+ * Every event, including the ones for named guests.
+ *
+ * The admin audience, stated explicitly, because `listEvents` has no default
+ * (0013): this is the one surface that has to see an invite event in order to
+ * be able to edit it, and `/events` deliberately does not, so that the public
+ * page stays an honest view of what a member sees.
+ */
+const events = await listEvents(admin.db, { kind: "admin" });
+const { upcoming, past } = splitEvents(events, now);
+const members = await listMemberChoices(admin.db);
+
+/**
+ * An invite event with nobody on the list.
+ *
+ * Visible to admins and to nobody else, which is the right state for an event
+ * halfway through being made and the wrong one to leave it in: the person who
+ * made it can see it, so nothing looks broken, and the guests find out by not
+ * being told about a session. `cleanEvent` does not refuse it on purpose, since
+ * an event is normally created before anybody has decided who is coming.
+ */
+const unguested = upcoming.filter(
+    (e) => e.visibility === "invite" && e.guests.length === 0,
+);
+
+/** Handles for the guest lists, resolved once for the table. */
+const guestHandles = new Map<string, string[]>(
+    await Promise.all(
+        upcoming
+            .filter((e) => e.visibility === "invite" && e.guests.length > 0)
+            .map(
+                async (e) =>
+                    [
+                        e.id,
+                        (await listEventGuests(admin.db, e.guests)).map(
+                            (guest) => guest.handle || "somebody who has left",
+                        ),
+                    ] as [string, string[]],
+            ),
+    ),
+);
+
+/** What is missing from an entry, in the words of the thing it costs. */
+function gaps(event: EventRecord): string[] {
+    const missing: string[] = [];
+    if (!event.coordinates) missing.push("no map or directions links");
+    if (!event.address) missing.push("no street address");
+    if (!event.description.trim()) missing.push("no description, so the calendar entry is blank");
+    return missing;
+}
+
+/**
+ * A cancelled session is not an incomplete one.
+ *
+ * Nobody is driving to it, so a missing map costs nothing and chasing it is
+ * noise that buries the warning about a session people ARE driving to. The
+ * row still shows what is missing; it just stops counting towards the banner.
+ */
+const incomplete = upcoming.filter((e) => !e.cancelled && gaps(e).length > 0);
+const cancelled = upcoming.filter((e) => e.cancelled);
+
+const cell = "px-3 py-2 align-top";
+const head =
+    "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-500 dark:text-ink-400";
+---
+
+<AdminShell
+    active="events"
+    title="Events"
+    blurb="The calendar, what is missing from it, and the form that adds to it."
+>
+    {
+        upcoming.length === 0 && (
+            <p class="border-l-2 border-signal-500 bg-white px-4 py-3 text-sm text-ink-800 dark:bg-ink-900 dark:text-ink-200">
+                <strong class="font-semibold">The calendar is empty.</strong>{" "}
+                /events is showing an empty Upcoming list to every visitor, the
+                front page has no next session on it, and the subscribed .ics
+                feed has nothing in it. Nothing is broken, which is exactly why
+                this is easy to miss.
+            </p>
+        )
+    }
+
+    {
+        incomplete.length > 0 && (
+            <p class="mt-4 border-l-2 border-signal-500 bg-white px-4 py-3 text-sm text-ink-800 dark:bg-ink-900 dark:text-ink-200">
+                <strong class="font-semibold">
+                    {incomplete.length} upcoming{" "}
+                    {incomplete.length === 1 ? "event is" : "events are"} missing
+                    something.
+                </strong>{" "}
+                Listed below. None of it stops the page rendering, which is the
+                problem: an event with no coordinates just quietly has no map
+                and no directions button.
+            </p>
+        )
+    }
+
+    {
+        cancelled.length > 0 && (
+            <p class="mt-4 border-l-2 border-danger-500 bg-white px-4 py-3 text-sm text-ink-800 dark:bg-ink-900 dark:text-ink-200">
+                <strong class="font-semibold">
+                    {cancelled.length} upcoming{" "}
+                    {cancelled.length === 1 ? "session is" : "sessions are"}{" "}
+                    cancelled.
+                </strong>{" "}
+                The pages and the .ics feed say so, which is the point: anybody
+                subscribed gets the update. A feed only reaches the people who
+                subscribed to one, so say it in Discord as well.
+            </p>
+        )
+    }
+
+    {
+        unguested.length > 0 && (
+            <p class="mt-4 border-l-2 border-signal-500 bg-white px-4 py-3 text-sm text-ink-800 dark:bg-ink-900 dark:text-ink-200">
+                <strong class="font-semibold">
+                    {unguested.length} upcoming{" "}
+                    {unguested.length === 1 ? "event is" : "events are"}{" "}
+                    {INVITE_LABEL.toLowerCase()} with nobody on the guest list.
+                </strong>{" "}
+                You can see it because you are an admin. Nobody else can: it is
+                not on /events for any member, not on the front page, and not in
+                the feed. Open it and tick the guests.
+            </p>
+        )
+    }
+
+    <section class="mt-10">
+        <h2 class="text-xl font-bold text-ink-900 dark:text-ink-100">Add an event</h2>
+        <p class="mt-2 max-w-2xl text-sm text-ink-600 dark:text-ink-300">
+            It is live the moment it saves. There is no deploy, and no offset to
+            work out.
+        </p>
+        <div class="mt-6">
+            <EventForm event={null} members={members} />
+        </div>
+    </section>
+
+    <section class="mt-14 border-t border-ink-200 dark:border-ink-800 pt-10">
+        <h2 class="text-xl font-bold text-ink-900 dark:text-ink-100">
+            Coming up ({upcoming.length})
+        </h2>
+
+        {
+            upcoming.length > 0 && (
+                <div class="mt-4 overflow-x-auto border border-ink-200 dark:border-ink-800">
+                    <table class="w-full min-w-[46rem] border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-ink-100 dark:bg-ink-900">
+                                <th class={head}>Event</th>
+                                <th class={head}>When</th>
+                                <th class={head}>Where</th>
+                                <th class={head}>Who</th>
+                                <th class={head}>Missing</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {upcoming.map((event) => (
+                                <tr class="border-t border-ink-200 odd:bg-white even:bg-ink-50 dark:border-ink-800 dark:odd:bg-ink-950 dark:even:bg-ink-900">
+                                    <td class={cell}>
+                                        <a
+                                            href={`/admin/events/${event.id}`}
+                                            class="font-semibold text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                                        >
+                                            {event.title}
+                                        </a>
+                                        {event.cancelled && (
+                                            <span class="ml-2 rounded-full bg-danger-600 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wide text-white">
+                                                {CANCELLED_LABEL}
+                                            </span>
+                                        )}
+                                        <span class="block font-mono text-xs text-ink-500 dark:text-ink-400">
+                                            /events/{event.slug}
+                                        </span>
+                                    </td>
+                                    <td class={cell}>
+                                        {dateFmt.format(event.date)}
+                                        <span class="block text-xs text-ink-500 dark:text-ink-400">
+                                            {formatTimeRange(event.date, event.endDate)}
+                                        </span>
+                                    </td>
+                                    <td class={cell}>{event.location}</td>
+                                    <td class={cell}>
+                                        {event.visibility === "listed" ? (
+                                            <span class="text-ink-500 dark:text-ink-400">
+                                                Everybody
+                                            </span>
+                                        ) : (
+                                            <>
+                                                <span class="font-semibold text-ink-900 dark:text-ink-100">
+                                                    {INVITE_LABEL}
+                                                </span>
+                                                <span class="block text-xs text-ink-500 dark:text-ink-400">
+                                                    {event.guests.length === 0
+                                                        ? "nobody invited yet"
+                                                        : (guestHandles.get(event.id) ?? []).join(", ")}
+                                                </span>
+                                            </>
+                                        )}
+                                    </td>
+                                    <td class={cell}>
+                                        {gaps(event).length === 0 ? (
+                                            <span class="text-ink-500 dark:text-ink-400">
+                                                Nothing
+                                            </span>
+                                        ) : (
+                                            <ul class="space-y-1 text-danger-700 dark:text-danger-300">
+                                                {gaps(event).map((gap) => (
+                                                    <li>{gap}</li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )
+        }
+    </section>
+
+    <section class="mt-12">
+        <h2 class="text-xl font-bold text-ink-900 dark:text-ink-100">
+            Already happened ({past.length})
+        </h2>
+        <p class="mt-2 max-w-2xl text-sm text-ink-600 dark:text-ink-300">
+            Kept rather than cleared. /events lists them underneath the upcoming
+            ones, and a past session is the easiest way to show somebody what
+            these are actually like.
+        </p>
+        {
+            past.length > 0 && (
+                <ul class="mt-4 space-y-2">
+                    {past.map((event) => (
+                        <li class="text-sm">
+                            <a
+                                href={`/admin/events/${event.id}`}
+                                class="font-semibold text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                            >
+                                {event.title}
+                            </a>
+                            <span class="text-ink-500 dark:text-ink-400">
+                                {" "}
+                                · {dateFmt.format(event.date)} · {event.location}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            )
+        }
+    </section>
+</AdminShell>

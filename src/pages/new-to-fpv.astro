@@ -1,0 +1,606 @@
+---
+import "../styles/global.css";
+import Layout from "../components/Layout.astro";
+import { firstPersonClip, simClip } from "../data/footage";
+
+/**
+ * The page for somebody who has never worn goggles.
+ *
+ * The site used to have nowhere to send that person, which meant the honest
+ * answer to "how do I start" was a Discord invite and a hope that somebody was
+ * online. This page is the answer we would give them standing in a parking lot.
+ *
+ * It is ordered by what to do rather than by what to buy, and that ordering is
+ * the argument. The simulator section comes before the gear section on purpose:
+ * the most common way somebody quits this hobby is buying a quad first, putting
+ * it into a tree on the second pack, and deciding they have no aptitude for it.
+ * Do not reorder these sections to put the shopping list higher.
+ *
+ * The FAQ answers are kept in one array and rendered twice, once as the page
+ * and once as FAQPage structured data, so the two cannot drift. Keep them plain
+ * text with no links in them for that reason; anything that wants a link goes
+ * in a section above.
+ */
+
+const description =
+    "New to FPV drones? Start in a simulator, learn real stick skills before you spend anything on hardware, and come fly with a Denver crew that will teach you the rest at the bench.";
+
+/**
+ * Gear links, taken from the supplies list on secretfader.com rather than
+ * typed in here, so this page cannot end up recommending a part at a URL that
+ * site has already moved on from. Nicholas keeps that list; if a link here
+ * looks stale, check it there first.
+ *
+ * Only the weBLEED link carries a referral tag, which is why it is the only
+ * one marked `sponsored` and why the gear list says so above the cards. The
+ * rest are plain links to whoever actually stocks the thing.
+ *
+ * The whoops and the Pocket come from Black Market FPV instead, because the
+ * supplies list only carries bare Air65 and Air75 frames and this card is
+ * headed "Ready To Fly": a beginner who follows a frame link buys a shell.
+ * Black Market stocks the complete 1S whoop, which is the thing being
+ * described.
+ *
+ * Two parts the copy names still have no link, on purpose rather than by
+ * oversight: the DJI Goggles N3 and the Orqa FPV.One. Neither is in the
+ * supplies list and neither is stocked at Black Market. Do not invent a
+ * product URL to close one of these gaps.
+ */
+const GEAR = {
+    pocket:
+        "https://blackmarketfpv.com/product/radiomaster-pocket-rc-transmitter-elrs-version-choose-color/",
+    air65ii:
+        "https://blackmarketfpv.com/product/betafpv-air65-ii-1s-whoop-choose-version/",
+    air75ii:
+        "https://blackmarketfpv.com/product/betafpv-air75-ii-1s-whoop-choose-version/",
+    // The same two whoops on Amazon, for next day delivery. Amazon serves an
+    // empty shell to anything that is not a browser, so these two were taken
+    // from the search index and could not be opened to confirm them. Click
+    // both if a reader ever reports a wrong product.
+    air65iiAmazon:
+        "https://www.amazon.com/BETAFPV-Brushless-Quadcopter-Ultralight-30000KV/dp/B0GS5YXS72",
+    air75iiAmazon:
+        "https://www.amazon.com/BETAFPV-Brushless-Quadcopter-Ultra-Lightweight-28000KV/dp/B0GS673JL3",
+    v12max:
+        "https://usa.banggood.com/HelloRadioSky-V12-CNCMAX-2_4GHz-Dual-Frequency-ELRS-Radio-H7-1000mW-2_4Inch-Color-Screen-Display-Hall-CNC-Aluminum-Gimbal-Remote-Controller-for-FPV-Racer-Drone-RC-Airplane-Helicopter-p-2050519.html",
+    goggles3: "https://www.defiancerc.com/products/dji-goggles-3",
+    hdzeroGoggle2: "https://flyfive33.com/products/hdzero-goggle-2",
+    webleed340:
+        "https://webleedfpv.com/products/webleedfpv-340mah-1s-bt2-0?bg_ref=Gz78KFxmNk",
+    lava2: "https://www.amazon.com/BETAFPV-Connector-Compatible-Quadcopter-Brushless/dp/B0GC9RTNJR",
+};
+
+const faq = [
+    {
+        question: "Do I need a license?",
+        answer: "Not to fly for fun. Recreational flyers in the US have to pass the FAA's TRUST test, which is free, online, takes about twenty minutes, and is written so that you cannot fail it. Carry proof of it when you fly. If your aircraft weighs more than 250 grams you also register it with the FAA, which costs five dollars and lasts three years, and you mark the number on the outside. Flying for anything other than fun, including paid footage, means the Part 107 certificate instead. Rules change, so check the FAA's own site before you take anybody's word for it, including ours.",
+    },
+    {
+        question: "Is it safe?",
+        answer: "Yes, and the physics is the reason rather than the optimism. A tiny whoop weighs between about 24 and 40 grams, less than a golf ball, and runs ducted props with nothing exposed to catch on anything, which is why the FAA drew the sub-250 gram line where it did. That is a different machine from the large camera drones people picture when they hear the word. Every flight we do also has a dedicated spotter whose only job is eyes on the aircraft, and the airspace gets read before the batteries come out.",
+    },
+    {
+        question: "Is it expensive?",
+        answer: "Less than it was, and you can find out whether you like it for the price of a simulator. The first real money is goggles, which is also the one piece worth not cutting corners on. A radio costs less than goggles and will outlast every quad you build, so it is the best value purchase in the hobby. After that a small ready to fly whoop, a few batteries and a charger will have you in the air. Prices move constantly, so ask on Discord before you buy anything: somebody will stop you spending money on the wrong thing, which is the most useful hour the club will ever give you.",
+    },
+    {
+        question: "Can kids come?",
+        answer: "Yes, and teaching them is half of why this club exists. A quad is electronics, firmware, control theory, aerodynamics and RF all working on one thing that leaves the ground, which is a better classroom than any worksheet. Bring a parent, start them on the simulator, and let them put a soldering iron on something that matters. Nobody is too young to learn why a quad wobbles when the numbers are wrong.",
+    },
+];
+
+const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faq.map((entry) => ({
+        "@type": "Question",
+        name: entry.question,
+        acceptedAnswer: { "@type": "Answer", text: entry.answer },
+    })),
+};
+---
+
+<Layout title="New to FPV" description={description} image="/poster.jpg">
+    <script
+        type="application/ld+json"
+        slot="structured-data"
+        set:html={JSON.stringify(structuredData)}
+    />
+    <section class="bg-ink-900 text-white">
+        <div class="max-w-4xl mx-auto px-6 py-20">
+            <p class="text-sm uppercase tracking-wider text-rust-400 font-semibold">
+                New to FPV
+            </p>
+            <h1 class="mt-2 text-4xl md:text-5xl xl:text-6xl font-bold leading-tight">
+                Never Flown? Start Here.
+            </h1>
+            {/* The lede names the simulator and the price and stops. The
+            twenty hour figure and the parts list advice both get a section of
+            their own further down, so saying them here was the page arguing
+            with itself before the reader had scrolled once. The number is a
+            real one and has to stay real: a sim is about 20 dollars and the
+            RadioMaster Pocket linked below is about 60, so under 100 covers
+            somebody who owns nothing at all. Check both before changing it. */}
+            <p class="mt-6 text-lg text-ink-300">
+                You don't need a quad, a radio, or the first idea what you're
+                doing. Start in the simulator for less than $100, and we'll
+                help you work out the rest.
+            </p>
+        </div>
+    </section>
+
+    <section class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20">
+        <div class="max-w-5xl mx-auto px-6">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+                <div>
+                    <h2 class="text-2xl md:text-3xl font-bold">What FPV Is</h2>
+                    <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                        FPV stands for first person view. Instead of standing on
+                        the ground watching a model fly, you put on goggles and
+                        see exactly what the aircraft sees, live, as the flight
+                        happens. Changing your perspective may sound like a
+                        small difference, but it isn't. The delay between the
+                        camera and your eyes is measured in milliseconds, quick
+                        enough that your brain quits treating it as a screen,
+                        and somewhere in the first minute you stop observing an
+                        aircraft and start <em>flying</em>.
+                    </p>
+                    <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                        That's the part nobody can explain. The flow state that
+                        results from dropping your consciousness into a tiny,
+                        incredibly acrobatic aircraft. It's why we keep a
+                        monitor, or a spare pair of goggles, so you can
+                        experience it yourself.
+                    </p>
+                </div>
+
+                <figure class="m-0">
+                    {/* The clip is first person on purpose. A third person
+                    shot of a quad in the air actively undercuts the paragraph
+                    next to it, because the whole point is what the pilot sees.
+                    Muted and decorative, so the caption carries the words. */}
+                    <div class="relative rounded-2xl overflow-hidden shadow-2xl bg-ink-200 dark:bg-ink-800">
+                        <video
+                            class="w-full h-full object-cover"
+                            autoplay
+                            muted
+                            loop
+                            playsinline
+                            aria-label={firstPersonClip.caption}
+                            poster={firstPersonClip.poster}
+                        >
+                            <source
+                                src={firstPersonClip.src}
+                                type="video/mp4"
+                            />
+                        </video>
+                    </div>
+                    <figcaption class="mt-3 text-sm text-ink-600 dark:text-ink-400">
+                        {firstPersonClip.caption}{" "}
+                        <a
+                            href={firstPersonClip.fullUrl}
+                            rel="noopener"
+                            class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300"
+                        >
+                            {firstPersonClip.fullLabel} →
+                        </a>
+                    </figcaption>
+                </figure>
+            </div>
+        </div>
+    </section>
+
+    <section class="bg-white dark:bg-ink-900 py-20">
+        <div class="max-w-4xl mx-auto px-6">
+            <p class="text-sm uppercase tracking-wider text-rust-600 dark:text-rust-400 font-semibold">
+                The one piece of advice that matters
+            </p>
+            <h2 class="mt-2 text-3xl md:text-4xl font-bold text-ink-900 dark:text-ink-100">
+                Learn In The Sim First
+            </h2>
+            <div class="mt-6 space-y-5 text-lg text-ink-700 dark:text-ink-300">
+                <p>
+                    Buy a simulator and a radio before you buy a quad. This is
+                    where you actually learn to fly, and everybody who skips it
+                    pays for the same lessons in broken carbon.
+                </p>
+                <p>
+                    <a
+                        href="https://store.steampowered.com/app/410340/Liftoff_FPV_Drone_Racing/"
+                        rel="noopener"
+                        class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4"
+                    >
+                        Liftoff
+                    </a>{" "}
+                    and
+                    <a
+                        href="https://store.steampowered.com/app/1682970/Uncrashed__FPV_Drone_Simulator/"
+                        rel="noopener"
+                        class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4"
+                    >
+                        Uncrashed
+                    </a>{" "}
+                    are the two we point people at, and either costs less than
+                    one set of motors. Plug in the same radio you'll fly for
+                    real, put it in acro from the very first pack so you're
+                    learning the mode you'll actually use, and fly until
+                    hovering is boring. Then fly until a gap between two trees
+                    stops looking narrow.
+                </p>
+                {/* The gamepad beat is here and not in the gear list, because
+                this is the moment somebody decides they already own a
+                controller and can skip the radio. Both halves of it are
+                mechanical and checkable: a radio's throttle stick has no
+                centering spring, and a console thumbstick has a fraction of a
+                gimbal's travel. Keep it to the mechanism rather than turning
+                it into a rule about what to buy. */}
+                <p>
+                    A game controller will get you into the sim, and it'll
+                    teach you the wrong hands while it's there. The left stick
+                    on a PlayStation pad springs back to center, so you can't
+                    set a throttle and leave it sitting there the way you do on
+                    a real radio, and those sticks give you maybe a third of
+                    the travel of a gimbal, which turns every small correction
+                    into a twitch. That's the one part of the sim that doesn't
+                    carry over to a real quad. Borrow a radio if you have to,
+                    but learn on one.
+                </p>
+                <p>
+                    Here's the part people don't believe until they've done it:
+                    the stick skills transfer completely. The quad in the
+                    simulator responds to the same inputs, so twenty hours in
+                    there is twenty hours of real practice. The difference is
+                    what a mistake costs. In the sim you press a key and you're
+                    back at the start. The same mistake outdoors is a cracked
+                    arm, a bent motor shaft, a prop in a hedge somewhere, and an
+                    evening at the bench instead of in the air.
+                </p>
+                <p>
+                    When you can fly a course cleanly without thinking about it,
+                    you're ready for hardware, and you'll crash it far less than
+                    somebody who started there.
+                </p>
+            </div>
+
+            {/* The simulator, rather than a photograph of somebody at a desk
+            with a radio. The OSD and the acro trim in this clip are the same
+            ones a real quad puts in front of you, which is the whole argument
+            of the section above it and is quicker to see than to read. */}
+            <figure class="m-0 mt-10">
+                <div
+                    class="relative rounded-2xl overflow-hidden shadow-2xl bg-ink-200 dark:bg-ink-800"
+                >
+                    <video
+                        class="w-full h-full object-cover"
+                        autoplay
+                        muted
+                        loop
+                        playsinline
+                        aria-label={simClip.caption}
+                        poster={simClip.poster}
+                    >
+                        <source src={simClip.src} type="video/mp4" />
+                    </video>
+                </div>
+                <figcaption class="mt-3 text-sm text-ink-600 dark:text-ink-400">
+                    {simClip.caption}
+                </figcaption>
+            </figure>
+        </div>
+    </section>
+
+    <section class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20">
+        <div class="max-w-4xl mx-auto px-6">
+            <h2 class="text-2xl md:text-3xl font-bold">Gear</h2>
+            {/* This is a list of what to get next, not a parts list. The
+            order is the argument, so the lede says what each piece buys you
+            rather than apologising for how short the list is: an earlier
+            version opened by describing what other gear guides get wrong,
+            which spends the first line of the section on somebody else. */}
+            <p class="mt-3 text-lg text-ink-600 dark:text-ink-400">
+                In this order. Each one is the right tool for where you are
+                right now, and it earns you the next: a radio gets you into the
+                simulator, and the simulator is what tells you the goggles are
+                worth the money.
+            </p>
+            <ol class="mt-10 space-y-6">
+                <li class="rounded-2xl bg-white dark:bg-ink-900 p-6 shadow-sm">
+                    <h3 class="text-lg font-semibold">
+                        1. A Radio, And A Simulator To Use It With
+                    </h3>
+                    <p class="mt-2 text-ink-700 dark:text-ink-300">
+                        Look for a modern control protocol like ELRS, and get
+                        one with the module built in rather than an empty bay to
+                        fill later. The <a
+                            href={GEAR.pocket}
+                            rel="nofollow noopener"
+                            class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4">RadioMaster Pocket</a
+                        > and the <a
+                            href={GEAR.v12max}
+                            rel="nofollow noopener"
+                            class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4">HelloRadioSky V12 Max</a
+                        > are both good first radios, and either one plugs into
+                        a simulator over USB, so the thing you learn on is the
+                        thing you fly.
+                    </p>
+                    <p class="mt-2 text-ink-700 dark:text-ink-300">
+                        This is the piece you keep. How it feels in your hand
+                        matters more than anything on the spec sheet, because
+                        you'll be holding it for every flight you ever make, so
+                        wait and buy the radio you actually want. It will
+                        outlast every quad you build.
+                    </p>
+                </li>
+                <li class="rounded-2xl bg-white dark:bg-ink-900 p-6 shadow-sm">
+                    <h3 class="text-lg font-semibold">2. Goggles</h3>
+                    <p class="mt-2 text-ink-700 dark:text-ink-300">
+                        The real money, and worth it. Analog is cheaper and
+                        still completely flyable; digital is sharper and costs
+                        more, though it takes some setting up so your video
+                        doesn't walk over somebody else's. Either way this is
+                        the thing you look through for every second of every
+                        flight, so it is the last place to economise.
+                    </p>
+                    <p class="mt-2 text-ink-700 dark:text-ink-300">
+                        For digital, the DJI Goggles N3 are a sensible
+                        starting point, and the <a
+                            href={GEAR.goggles3}
+                            rel="nofollow noopener"
+                            class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4">Goggles 3</a
+                        > if the budget stretches. For analog, the <a
+                            href={GEAR.hdzeroGoggle2}
+                            rel="nofollow noopener"
+                            class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4">HDZero Goggle 2</a
+                        >, which takes an analog receiver as well, or the Orqa
+                        FPV.One.
+                    </p>
+                </li>
+                <li class="rounded-2xl bg-white dark:bg-ink-900 p-6 shadow-sm">
+                    <h3 class="text-lg font-semibold">
+                        3. A Small 65mm or 75mm Whoop, Ready To Fly
+                    </h3>
+                    <p class="mt-2 text-ink-700 dark:text-ink-300">
+                        Twenty five to forty grams depending on the size, well
+                        under the 250 gram line, ducted props, tuned and ready
+                        to fly out of the box. It flies anywhere, survives
+                        hitting things, needs no registration to fly
+                        recreationally, and guaranteed you will still be flying
+                        it long after you own something faster.
+                    </p>
+                    <p class="mt-2 text-ink-700 dark:text-ink-300">
+                        The BetaFPV <a
+                            href={GEAR.air65ii}
+                            rel="nofollow noopener"
+                            class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4">Air65 II</a
+                        > and <a
+                            href={GEAR.air75ii}
+                            rel="nofollow noopener"
+                            class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4">Air75 II</a
+                        >, in Racing or Champion trim, are most of what you'll
+                        see us flying. Both are on Amazon as well, the <a
+                            href={GEAR.air65iiAmazon}
+                            rel="nofollow noopener"
+                            class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4">65</a
+                        > and the <a
+                            href={GEAR.air75iiAmazon}
+                            rel="nofollow noopener"
+                            class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4">75</a
+                        >, if you'd rather it turned up tomorrow.
+                    </p>
+                </li>
+                <li class="rounded-2xl bg-white dark:bg-ink-900 p-6 shadow-sm">
+                    <h3 class="text-lg font-semibold">
+                        4. More Batteries Than You Think, And A Charger
+                    </h3>
+                    <p class="mt-2 text-ink-700 dark:text-ink-300">
+                        A pack lasts a few minutes. Four of them is a short
+                        evening, so buy six and a charger that handles them all
+                        at once.
+                    </p>
+                    <p class="mt-2 text-ink-700 dark:text-ink-300">
+                        The <a
+                            href={GEAR.webleed340}
+                            rel="nofollow sponsored noopener"
+                            class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4">340 mAh BT2.0 packs from weBLEEDfpv</a
+                        > and the <a
+                            href={GEAR.lava2}
+                            rel="nofollow noopener"
+                            class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4">BetaFPV Lava II</a
+                        > are what most of the whoops here run. The Lava II is
+                        LiHV, so it charges to 4.35V and the charger has to know
+                        that.
+                    </p>
+                </li>
+            </ol>
+
+            {/*
+                This is a warning, not a "later" item, and the distinction is
+                the point of the box. A 5 inch is not simply a bigger version
+                of the whoop above it: crossing 250 grams moves you into
+                registration and Remote ID, which is a different set of
+                obligations that a beginner buys into without being told. The
+                amber styling is deliberate. Do not quietly fold this back into
+                the gear list.
+            */}
+            <div class="mt-8 rounded-2xl border-2 border-signal-400 bg-signal-50 p-6 dark:border-signal-500/60 dark:bg-signal-950/30">
+                <h3 class="flex items-center gap-2 font-semibold text-signal-900 dark:text-signal-200">
+                    <span aria-hidden="true">⚠️</span>
+                    Not A 5 Inch. Not Yet.
+                </h3>
+                <p class="mt-3 text-signal-900/90 dark:text-signal-100/90">
+                    A 5 inch freestyle quad is the thing everybody wants first
+                    and the thing to buy last. It isn't a bigger whoop, it's a
+                    different aircraft: 500 grams and up, carbon arms, exposed
+                    props turning fast enough to do real damage, and enough
+                    thrust to put itself somewhere you can't reach.
+                </p>
+                <p class="mt-3 text-signal-900/90 dark:text-signal-100/90">
+                    It also brings its own paperwork, which is the part nobody
+                    mentions in the build videos. Over 250 grams you register
+                    the aircraft with the FAA, mark the registration number on
+                    the outside, and fly it with Remote ID, either built into
+                    the flight controller or added as a broadcast module. None
+                    of that applies to the whoop above, which is exactly why we
+                    start people there. Get the sim hours and the small quad
+                    first, then come to the bench and we'll help you build
+                    something that's worth registering.
+                </p>
+            </div>
+
+            <div class="mt-6 rounded-2xl border border-ink-200 dark:border-ink-800 p-6">
+                <h3 class="font-semibold">Ask Before You Spend</h3>
+                <p class="mt-2 text-ink-700 dark:text-ink-300">
+                    Prices and the sensible picks move constantly, so ask on
+                    Discord what to buy before you buy it. An hour of somebody
+                    else's experience will save you a hundred dollars of the
+                    wrong thing, and a soldering iron is much easier to learn
+                    with somebody standing next to you.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <section class="bg-white dark:bg-ink-900 py-20">
+        <div class="max-w-4xl mx-auto px-6">
+            <h2 class="text-2xl md:text-3xl font-bold text-ink-900 dark:text-ink-100">
+                Ready To Build?
+            </h2>
+            {/* Short on purpose, and it makes one argument: a quad you built
+            is a quad you aren't afraid of. This ran four paragraphs on
+            soldering and chasing faults, which repeats the "Ask Before You
+            Spend" card right above it, and what a reader needs here is the
+            parts list. Anything longer than a pointer belongs on /builds. */}
+            <div class="mt-6 space-y-5 text-lg text-ink-700 dark:text-ink-300">
+                <p>
+                    A quad you built isn't something you're afraid of. You know
+                    what's in there, so a bad crash is an afternoon at the bench
+                    rather than a reason to stop flying: you take it apart,
+                    repair what broke, or rebuild it into something better. We
+                    keep two parts lists you can order straight off, a 65mm
+                    analog whoop and a sub-250 2.5 inch freestyle machine.
+                </p>
+            </div>
+            <div class="mt-8 flex flex-wrap gap-4">
+                <a
+                    href="/builds"
+                    class="inline-flex items-center justify-center px-6 py-3 rounded-full border border-ink-300 dark:border-ink-700 font-semibold font-display uppercase tracking-[0.08em] text-sm text-ink-900 dark:text-ink-100 hover:border-rust-500 hover:text-rust-600 dark:hover:text-rust-400 transition"
+                >
+                    Read the build guides
+                </a>
+                <a
+                    href="/glossary"
+                    class="inline-flex items-center justify-center px-6 py-3 rounded-full border border-ink-300 dark:border-ink-700 font-semibold font-display uppercase tracking-[0.08em] text-sm text-ink-900 dark:text-ink-100 hover:border-rust-500 hover:text-rust-600 dark:hover:text-rust-400 transition"
+                >
+                    Look up a term
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <section class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20">
+        <div class="max-w-4xl mx-auto px-6">
+            <h2 class="text-2xl md:text-3xl font-bold">
+                Your First Session With Us
+            </h2>
+            <div class="mt-6 space-y-5 text-lg text-ink-700 dark:text-ink-300">
+                <p>
+                    So what do you need to bring? Nothing. Turn up with yourself
+                    and plenty of curiosity, and we'll help you get in the air.
+                </p>
+                <p>What happens is roughly this.</p>
+
+                {/* An ordered list because this is a sequence and not a menu:
+                the briefing happens before anybody is in the air, and the
+                spotter is sorted before a quad is armed. The goggles beat sits
+                after the list rather than in it, since it is what happens to
+                somebody who brought nothing, and it is the line that does the
+                most work on this page. */}
+                <ol
+                    class="space-y-4 pl-6 list-decimal marker:font-semibold marker:text-rust-600 dark:marker:text-rust-400"
+                >
+                    <li>
+                        <span class="font-semibold text-ink-900 dark:text-ink-100"
+                            >Link up with the club, learn the rules.</span
+                        >
+                        <span class="block text-base text-ink-600 dark:text-ink-400"
+                            >Where to stand, and when we're in the air.</span
+                        >
+                    </li>
+                    <li>
+                        <span class="font-semibold text-ink-900 dark:text-ink-100"
+                            >Spotter setup.</span
+                        >
+                        <span class="block text-base text-ink-600 dark:text-ink-400"
+                            >Who is keeping an eye on the quad, and on the
+                            people around it.</span
+                        >
+                    </li>
+                    <li>
+                        <span class="font-semibold text-ink-900 dark:text-ink-100"
+                            >Stick time, if you brought gear.</span
+                        >
+                        <span class="block text-base text-ink-600 dark:text-ink-400"
+                            >We'll find you a safe spot, because new pilots need
+                            air under the sticks.</span
+                        >
+                    </li>
+                    <li>
+                        <span class="font-semibold text-ink-900 dark:text-ink-100"
+                            >A broken quad gets looked at.</span
+                        >
+                        <span class="block text-base text-ink-600 dark:text-ink-400"
+                            >We'll fix it on site if we can, and make a plan if
+                            we can't.</span
+                        >
+                    </li>
+                </ol>
+
+                {/* The goggles handoff is the line that does the most work
+                on this page, so it ends the section and nothing follows it but
+                the reassurance. The spotter beat that used to sit in here is
+                already item two of the list above. */}
+                <p>
+                    If you brought nothing at all, somebody hands you a spare
+                    set of goggles so you can watch a pack from the pilot's
+                    point of view, which is the moment most people decide
+                    they're doing this. Nobody's going to test you, and the
+                    obvious question is one we all asked.
+                </p>
+            </div>
+            <div class="mt-8 flex flex-wrap gap-4">
+                <a
+                    href="/join"
+                    class="inline-flex items-center justify-center px-6 py-3 rounded-full bg-rust-500 hover:bg-rust-600 text-white font-semibold font-display uppercase tracking-[0.08em] text-sm transition"
+                >
+                    Come fly with us
+                </a>
+                <a
+                    href="/how-we-fly"
+                    class="inline-flex items-center justify-center px-6 py-3 rounded-full border border-ink-300 dark:border-ink-700 font-semibold font-display uppercase tracking-[0.08em] text-sm text-ink-900 dark:text-ink-100 hover:border-rust-500 hover:text-rust-600 dark:hover:text-rust-400 transition"
+                >
+                    How we fly
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <section class="bg-white dark:bg-ink-900 py-20">
+        <div class="max-w-4xl mx-auto px-6">
+            <h2 class="text-2xl md:text-3xl font-bold text-ink-900 dark:text-ink-100">
+                Questions People Actually Ask
+            </h2>
+            <dl class="mt-10 space-y-8">
+                {faq.map((entry) => (
+                    <div>
+                        <dt class="text-lg font-semibold text-ink-900 dark:text-ink-100">
+                            {entry.question}
+                        </dt>
+                        <dd class="mt-2 text-ink-700 dark:text-ink-300">
+                            {entry.answer}
+                        </dd>
+                    </div>
+                ))}
+            </dl>
+        </div>
+    </section>
+</Layout>

@@ -1,0 +1,387 @@
+---
+import Layout from "../../components/Layout.astro";
+import DShotFrame from "../../components/learn/DShotFrame.astro";
+import DShotNoise from "../../components/learn/DShotNoise.astro";
+import DShotBidir from "../../components/learn/DShotBidir.astro";
+import { learnArticles } from "../../data/learn";
+
+/**
+ * How It Works, part 2: DShot.
+ *
+ * Picks up exactly where /learn/esc stops. Part 1 builds the motor and the
+ * ESC from first principles and ends on the one thing the ESC can't decide
+ * for itself, its duty cycle; this page opens on that question with a short
+ * recap and a link back, and does not re-explain the motor. Bidirectional
+ * DShot closes the loop: the eRPM it reports is part 1's electrical cycle,
+ * counted, and the prose says so and links there.
+ *
+ * Voice: plain sentences, told the way we'd explain it at the bench. No
+ * spec-sheet lines (no "Three figures · Betaflight 4.x · Bench level", no
+ * dot-separated metadata strips, no "Figure 1 · ..." captions), no rules
+ * aimed at the reader. "What We Run" describes our setup and stays a
+ * description.
+ *
+ * Every number in a figure is computed by `src/lib/learn/dshot.mjs` and
+ * tested by `scripts/check-dshot.mjs`. If the prose and a figure disagree,
+ * the figure is right.
+ */
+
+const article = learnArticles.find((a) => a.slug === "dshot")!;
+const prev = learnArticles.find((a) => a.slug === "esc")!;
+const next = learnArticles.find((a) => a.slug === "gyro");
+const description = article.summary;
+
+const prose = "mt-6 space-y-5 text-lg text-ink-700 dark:text-ink-300";
+const h2 = "text-3xl md:text-4xl font-bold text-ink-900 dark:text-ink-100";
+const link =
+    "font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4";
+const code = "font-mono text-[0.9em] bg-ink-100 dark:bg-ink-800 px-1.5 py-0.5 rounded";
+
+const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    headline: "DShot: how the flight controller tells an ESC how hard to switch",
+    description,
+    author: { "@type": "Organization", name: "Prop Culture Flight Club" },
+};
+---
+
+<Layout title="How DShot Works" description={description} image="/poster.jpg">
+    <script
+        type="application/ld+json"
+        slot="structured-data"
+        set:html={JSON.stringify(structuredData)}
+    />
+
+    <section class="bg-ink-900 text-white">
+        <div class="max-w-4xl mx-auto px-6 py-20">
+            <p class="kicker text-rust-400">
+                <a href="/learn" class="hover:text-rust-300">How It Works</a>
+            </p>
+            <h1 class="mt-2 text-4xl md:text-5xl xl:text-6xl font-bold leading-tight">
+                DShot
+            </h1>
+            <p class="mt-3 text-2xl md:text-3xl font-display font-semibold text-bone">
+                How the flight controller tells the ESC how hard to switch
+            </p>
+            <p class="mt-6 text-lg text-ink-300">
+                An ESC handles most of its work on its own. It chooses which
+                wire to drive, listens on the one it isn't driving, and steps
+                the field around in time with the magnets. The one thing it
+                cannot decide is how hard to push. That is a single value, the
+                duty cycle, and it has to arrive from the flight controller
+                thousands of times a second, over a wire that sits next to the
+                noisiest component on the quad. DShot is the protocol that
+                carries it.
+            </p>
+        </div>
+    </section>
+
+    {/* --- Recap from part 1 ----------------------------------------------- */}
+    <section class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20">
+        <div class="max-w-3xl mx-auto px-6">
+            <h2 class={h2}>Where Part 1 Left Off</h2>
+            <div class={prose}>
+                <p>
+                    <a href={`/learn/${prev.slug}`} class={link}>Part
+                    1</a>{" "}followed a battery's steady 16.8 volts into a
+                    spinning motor: six switches stepping a field around the
+                    stator, the floating wire telling the ESC when to step,
+                    and the upper switch turning on and off so the winding
+                    sees only part of the pack. The fraction of each switching
+                    period that the power is on, the duty cycle, sets how hard
+                    the motor pulls.
+                </p>
+                <p>
+                    The duty cycle is effectively the throttle, and it is the
+                    only thing the flight controller needs to tell the ESC.
+                    The question for this part is how to deliver a value
+                    between zero and one hundred percent to four ESCs,
+                    thousands of times a second, without it being corrupted on
+                    the way.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    {/* --- 2. Getting the number across --------------------------------- */}
+    <section class="bg-white dark:bg-ink-900 py-20">
+        <div class="max-w-3xl mx-auto px-6">
+            <h2 class={h2}>The Old Way: Timing A Pulse</h2>
+            <div class={prose}>
+                <p>
+                    The first approach came from RC servos. The flight
+                    controller holds a signal wire high for between 1000 and
+                    2000 microseconds, and the length of that pulse is the
+                    throttle: 1000 is stopped and 2000 is full. The ESC
+                    measures the pulse and sets its duty cycle to match.
+                </p>
+                <p>
+                    That approach has two weaknesses. The ESC measures the
+                    pulse against its own clock, and two inexpensive clocks
+                    rarely agree exactly on the length of a microsecond, so
+                    every ESC had to be calibrated to learn where 1000 and
+                    2000 fell. The second weakness is more serious: anything
+                    that moves an edge changes the throttle. An ESC switching
+                    sixty amps a short distance from the signal wire is
+                    exactly the kind of source that puts ringing on that wire.
+                    If the ringing lands on the end of the pulse, the ESC
+                    measures a different width and acts on it, because a pulse
+                    width carries no way to show it has been disturbed.
+                </p>
+                <p>
+                    OneShot and Multishot followed, shortening the pulse so
+                    updates could arrive faster. Multishot's longest pulse is
+                    25 microseconds, which is actually shorter than a DShot600
+                    frame. Both still relied on timing a pulse, though, so
+                    both kept the same two weaknesses.
+                </p>
+            </div>
+
+            <h2 class:list={[h2, "mt-16"]}>Sending A Number Instead</h2>
+            <div class={prose}>
+                <p>
+                    DShot came out of Flyduino, the company behind KISS,
+                    working with the Betaflight developers in 2016. Rather
+                    than a pulse whose length carries meaning, the flight
+                    controller sends sixteen bits that encode the throttle as
+                    a number.
+                </p>
+                <p>
+                    Eleven of those bits hold the value, which allows 2048
+                    possibilities. Zero means stop, and 1 through 47 are
+                    reserved for commands. That leaves 48 through 2047 for
+                    throttle, two thousand steps from idle to full. The next
+                    bit asks the ESC to report back over a separate telemetry
+                    wire, and the last four bits are a checksum.
+                </p>
+            </div>
+        </div>
+        <div class="max-w-5xl mx-auto px-6">
+            <DShotFrame />
+        </div>
+        <div class="max-w-3xl mx-auto px-6">
+            <div class={prose}>
+                <p>
+                    The checksum is simple enough for the smallest ESC
+                    processor to compute in a few instructions. The twelve
+                    bits before it are split into three groups of four, and
+                    the groups are combined with XOR. The ESC repeats the same
+                    calculation on what it received. If its result doesn't
+                    match the last four bits, the frame was altered on the
+                    way.
+                </p>
+                <p>
+                    On the wire, every bit occupies the same length of time. A
+                    one holds the line high for three quarters of that time
+                    and a zero for three eighths. The ESC only has to
+                    distinguish long from short within each bit, so its clock
+                    no longer needs to agree with the flight controller's, and
+                    calibration is no longer necessary. The number in the name
+                    is the speed: DShot600 runs at 600 kilobits a second, one
+                    bit every 1.67 microseconds and one frame every 26.7.
+                    DShot300 and DShot150 send the same frame more slowly, for
+                    slower ESCs or longer wire runs.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    {/* --- 3. Noise ------------------------------------------------------ */}
+    <section class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20">
+        <div class="max-w-3xl mx-auto px-6">
+            <h2 class={h2}>When Noise Hits The Wire</h2>
+            <div class={prose}>
+                <p>
+                    The practical difference shows up when the signal wire
+                    picks up noise. The figure below applies the same throttle
+                    and the same burst of noise to both methods.
+                </p>
+            </div>
+        </div>
+        <div class="max-w-5xl mx-auto px-6">
+            <DShotNoise />
+        </div>
+        <div class="max-w-3xl mx-auto px-6">
+            <div class={prose}>
+                <p>
+                    PWM passes the noise straight through to the motor. DShot
+                    detects it. A single flipped bit always breaks the
+                    checksum, so the ESC discards that frame and keeps the
+                    duty cycle it already had. With an 8 kHz loop the next
+                    frame follows 125 microseconds later, far too soon for the
+                    gap to have any effect on flight.
+                </p>
+                <p>
+                    The checksum has limits. Two errors in exactly the wrong
+                    positions can cancel and pass a four bit check. Noise
+                    severe enough to do that regularly will also be breaking
+                    many other frames, though, and that shows up as a fault
+                    that can be traced, rather than as a motor quietly running
+                    a few percent away from its command.
+                </p>
+            </div>
+
+            <h2 class:list={[h2, "mt-16"]}>The Values Below 48</h2>
+            <div class={prose}>
+                <p>
+                    Because the value is a number, the low range can be given
+                    meanings other than throttle. The flight controller sends
+                    these commands only while the motors are stopped, usually
+                    several times in a row, so that a single corrupted frame
+                    cannot change a setting.
+                </p>
+                <p>
+                    The beeping used to find a quad in tall grass is one of
+                    them. Most of our builds have no buzzer. Instead, the
+                    flight controller sends a beacon command and the ESC
+                    drives the windings at an audible frequency rather than a
+                    rotating one, so the motors themselves produce the sound.
+                    Turtle mode is another. After a crash leaves the quad
+                    inverted, a switch tells each ESC to run its six steps in
+                    reverse, and two of the props lever the quad back over.
+                    Reversing a motor's direction in the configurator uses the
+                    same command, which is why changing direction no longer
+                    means swapping motor wires.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    {/* --- 4. Bidirectional ---------------------------------------------- */}
+    <section class="bg-white dark:bg-ink-900 py-20">
+        <div class="max-w-3xl mx-auto px-6">
+            <h2 class={h2}>The ESC Talks Back</h2>
+            <div class={prose}>
+                <p>
+                    Return for a moment to{" "}<a href={`/learn/${prev.slug}`}
+                    class={link}>part 1</a>. To know when to step, the ESC is
+                    already timing every electrical cycle by detecting the
+                    zero crossing on the floating wire. It knows how fast its
+                    motor is turning at all times. Bidirectional DShot gives
+                    it a way to report that.
+                </p>
+                <p>
+                    The flight controller requests a reply by inverting both
+                    the signal and the checksum of its frame. It then releases
+                    the wire, and about thirty microseconds later the ESC
+                    sends a frame back on the same wire containing the
+                    duration of one electrical cycle. The flight controller
+                    converts that to electrical RPM, then divides by the
+                    number of magnet pairs to get mechanical RPM. That is why
+                    Betaflight asks how many magnets the motors have. Fourteen
+                    magnets means seven electrical cycles per turn, the same
+                    seven from part 1, and the conversion is only correct if
+                    that number is.
+                </p>
+            </div>
+        </div>
+        <div class="max-w-5xl mx-auto px-6">
+            <DShotBidir />
+        </div>
+        <div class="max-w-3xl mx-auto px-6">
+            <div class={prose}>
+                <p>
+                    That RPM is what the RPM filter uses. Motors are the
+                    strongest source of vibration the gyro sees, and that
+                    vibration sits at the rotation frequency and its
+                    multiples. With the actual speed of every motor arriving
+                    on every loop, Betaflight can place a narrow notch filter
+                    on each of those frequencies and move it as the motor
+                    speeds up and slows down. Removing motor noise this
+                    precisely means less broad filtering is needed elsewhere,
+                    and less filtering means less delay between the quad
+                    moving and the flight controller registering it.
+                </p>
+                <p>
+                    The reply is 21 bits long and is sent slightly faster than
+                    the command. It is encoded so that every four bits become
+                    five, which keeps the line changing often enough for the
+                    flight controller to stay synchronised with it. Newer ESC
+                    firmware also uses the same channel to report temperature
+                    and voltage from time to time.
+                </p>
+                <p>
+                    The cost is time. A command, a turnaround and a reply all
+                    have to fit within a single loop. DShot600 does so at 8
+                    kHz with time to spare. DShot300 does not, which is why a
+                    bidirectional setup on DShot300 runs a 4 kHz loop.
+                    Switching the speed in the top half of the figure shows
+                    the reply extending past the end of the loop.
+                </p>
+            </div>
+
+            <h2 class:list={[h2, "mt-16"]}>What We Run</h2>
+            <div class={prose}>
+                <p>
+                    On our 5 inch quads and on the whoops, we run DShot600
+                    with bidirectional enabled, the RPM filter on, and{" "}<code
+                    class={code}>motor_poles</code> set to match the motors.
+                    Most 5 inch motors have fourteen magnets and many whoop
+                    motors have twelve. The count can be confirmed by looking
+                    through the gaps in the bell.
+                </p>
+                <p>
+                    This depends on ESC firmware that supports it. Stock
+                    BLHeli_S does not reply, so many of the whoop boards on
+                    our bench run Bluejay, a free replacement firmware that
+                    does. AM32 and BLHeli_32 support it as shipped. Once the
+                    ESCs are replying, the Motors tab in the configurator
+                    shows each motor's RPM in real time, which is also the
+                    most direct way to confirm the setup is working.
+                </p>
+            </div>
+
+            <h2 class:list={[h2, "mt-16"]}>Where The Number Comes From</h2>
+            <div class={prose}>
+                <p>
+                    Parts 1 and 2 follow the number from the flight controller
+                    to a spinning prop. Neither explains how the flight
+                    controller decides what that number should be. That comes
+                    from two measurements it compares on every loop: how fast
+                    the quad is rotating, and how fast the pilot has asked it
+                    to rotate.
+                </p>
+            </div>
+            {
+                next && (
+                    <a
+                        href={`/learn/${next.slug}`}
+                        class="group mt-10 block rounded-2xl bg-ink-900 text-white ring-1 ring-ink-800 p-6 hover:ring-rust-500 transition"
+                    >
+                        <p class="text-sm text-ink-400">Part {next.part}</p>
+                        <p class="mt-1 text-2xl font-display font-bold group-hover:text-rust-300">
+                            {next.title}: what the quad feels, and what you asked for →
+                        </p>
+                    </a>
+                )
+            }
+
+            <div class="mt-12 rounded-2xl bg-ink-50 dark:bg-ink-950 ring-1 ring-ink-200 dark:ring-ink-800 p-6">
+                <p class="kicker text-rust-600 dark:text-rust-400">Keep going</p>
+                <ul class="mt-4 space-y-3 text-lg text-ink-700 dark:text-ink-300">
+                    <li>
+                        <a href={`/learn/${prev.slug}`} class={link}>Part 1: how an ESC makes a motor turn</a>
+                    </li>
+                    <li>
+                        <a href="/learn" class={link}>The whole How It Works series</a>
+                    </li>
+                    <li>
+                        <a href="/glossary" class={link}>The glossary</a>, for
+                        ESC, FC, RPM filter and the rest of the words on this
+                        page
+                    </li>
+                    <li>
+                        <a href="https://betaflight.com/docs/wiki/guides/current/Dshot" rel="noopener" class={link}>Betaflight's DShot guide</a>,
+                        if you want the protocol from the people who wrote it
+                    </li>
+                    <li>
+                        DShot frames are easy to read on a scope, and we're
+                        happy to show you at the bench.{" "}
+                        <a href="/join" class={link}>Come fly with us</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </section>
+</Layout>

@@ -1,0 +1,634 @@
+---
+import "../styles/global.css";
+import Layout from "../components/Layout.astro";
+import { fetchRecentVideos } from "../lib/youtube.ts";
+import { formatTimeRange, TIME_ZONE } from "../lib/events/format";
+import { isPublishable, PUBLIC } from "../lib/events/audience";
+import { loadEvents } from "../lib/events/load";
+// An event's description is markdown, in the inline part of the subset
+// `markdown.ts` defines, the same as the prose on the event's own page.
+import { renderInline } from "../lib/markdown";
+
+// The next session comes out of D1 now (0009), so the front page is rendered
+// per request. This is the most expensive consequence of moving the calendar
+// off disk and it was a deliberate trade: the alternative is a front page
+// announcing whatever was on the calendar the day of the last deploy.
+export const prerender = false;
+import { heroLoop } from "../data/footage";
+import { home } from "../data/home";
+import { reactions } from "../data/reactions";
+
+/**
+ * The front page.
+ *
+ * The words on it are in `src/data/home.ts` and are a DRAFT: Nicholas is
+ * writing the front page edit and it is an open item on the revamp brief. The
+ * layout here is finished and the copy is not, which is the whole reason the
+ * strings live in their own module. When the edit arrives it replaces that file
+ * and this page does not change.
+ *
+ * The one string that is not a draft is the headline, which was given word for
+ * word.
+ *
+ * Section order is an argument, so a note on it. Hero, then what people said
+ * about it, then the mission, then the invitation to somebody who has never
+ * flown, then the next session, then the footage, then the way in. The
+ * newcomer band sits above the YouTube grid on purpose: a first time visitor
+ * who scrolls past a wall of videos has been shown what we do and never told
+ * that they could do it too.
+ */
+
+// Six, which is as many as the row can actually fill. Nine was right when four
+// collabs were pinned by hand, but #122 unpinned three of them so they would
+// arrive from the channel feeds instead. What is left cannot reach nine: the
+// pool is seventeen videos, `fetchRecentVideos` keeps at most one of ours, and
+// the two member channels have five long form videos between them once Shorts
+// are dropped. Asking for nine just left a ragged third row.
+const videos = await fetchRecentVideos(6);
+
+const now = Date.now();
+// Cancelled sessions are stepped over rather than listed. This band and the
+// OSD readout below both answer "what is on", and a cancelled session is not
+// on; it would also take the Next Session slot and the readout line away from
+// a real one. Somebody who already has Sunday in their calendar hears about it
+// through /events, the event's own page and the .ics feed, all three of which
+// keep it and label it.
+// The public set, and then publishable only. The front page advertises the
+// club to a stranger and caches nothing per visitor, so it has no reader to
+// gate on: an event for named guests (0013) is not what is on as far as this
+// page is concerned, and a house address does not belong in the Next Session
+// slot whoever is looking at it.
+const upcomingEvents = (await loadEvents(PUBLIC))
+    .filter(isPublishable)
+    .filter((e) => !e.cancelled && (e.endDate ?? e.date).getTime() >= now)
+    .slice(0, 3);
+
+/**
+ * The bands below the fold alternate light and white, and two of them render
+ * only when they have something in them: the events list when a run is on the
+ * calendar, the video grid when a feed answered. Hard coding a colour per
+ * section therefore breaks the stripe the moment one of them is missing, which
+ * is what left the newcomer band touching Recent Flights the week the calendar
+ * ran out. So a band's colour is its position in the sequence of bands that
+ * actually render, counted here rather than written into the markup.
+ *
+ * The two bands above these always render and take light then white, so the
+ * count restarts at light.
+ */
+const BAND = [
+    "bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100",
+    "bg-white text-ink-900 dark:bg-ink-900 dark:text-ink-100",
+] as const;
+const showEvents = upcomingEvents.length > 0;
+const showVideos = videos.length > 0;
+const eventsBand = BAND[0];
+const flightsBand = BAND[Number(showEvents) % 2];
+const joinBand = BAND[(Number(showEvents) + Number(showVideos)) % 2];
+
+// Shorter than the one on /events, but pinned to the same zone: this page also
+// renders on Workers, where the runtime timezone is UTC.
+const dateFmt = new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: TIME_ZONE,
+});
+
+const description =
+    "Prop Culture is a Colorado FPV crew flying everything from tiny whoops to cinelifters. We dive the buildings downtown and fix what we fly together at the bench.";
+
+/**
+ * The four pillars under the mission statement. Hoisted out of the markup
+ * because each one now carries an inline icon path, and four copies of the
+ * same twenty lines of SVG wrapper is not markup anybody can read.
+ *
+ * The words are unchanged from the emoji version. Only the pictures moved.
+ */
+const pillars = [
+    {
+        title: "Build",
+        // Wrench. Drawn as one continuous outline rather than two shapes,
+        // because at 22px a two-part wrench collapses into a smudge.
+        icon: '<path d="M20.1 4.6a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9l-3.7 3.7a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0z" />',
+        body: "Assemble drones from components while learning electronics, mechanics, and design fundamentals.",
+    },
+    {
+        title: "Code",
+        // Angle brackets.
+        icon: '<path d="m8 6-6 6 6 6" /><path d="m16 6 6 6-6 6" /><path d="M13.5 4 10.5 20" />',
+        body: "Program flight controllers, sensors, and autonomous behaviors using real-world software tools.",
+    },
+    {
+        title: "Fly",
+        // A quad seen from above, which is the aircraft this club actually
+        // flies. The emoji here was an airliner.
+        // The three-blade prop from the middle of the badge, which is the
+        // club's own mark and the one shape here that nothing else owns.
+        // A top-down quad was tried first and read as the Mac command key:
+        // four rings round a small square is already a famous glyph.
+        icon: '<circle cx="12" cy="12" r="2.1" /><path d="M12 9.9c-1.3-1.7-1.3-5.6 0-7.6 1.3 2 1.3 5.9 0 7.6z" /><path d="M12 9.9c-1.3-1.7-1.3-5.6 0-7.6 1.3 2 1.3 5.9 0 7.6z" transform="rotate(120 12 12)" /><path d="M12 9.9c-1.3-1.7-1.3-5.6 0-7.6 1.3 2 1.3 5.9 0 7.6z" transform="rotate(240 12 12)" />',
+        body: "Learn piloting skills, aerodynamics, and safety while flying drones in controlled environments.",
+    },
+    {
+        title: "Create",
+        // A spark, rather than a rocket.
+        icon: '<path d="M12 2.5 14 9l6.5 2-6.5 2-2 6.5-2-6.5L3.5 11 10 9z" /><path d="M19 15.5v3M17.5 17h3" />',
+        body: "Collaborate on challenges, experiments, and creative projects that turn ideas into flight-ready solutions.",
+    },
+];
+
+/**
+ * The next run, formatted the way a goggle OSD would print it.
+ *
+ * Real data or nothing. `upcomingEvents` is already sorted and filtered to
+ * what is still ahead, so this is the same date the Next Session cards show
+ * and it cannot drift from them. When the calendar is empty the readout says
+ * where the answer actually lives rather than "TBD": sessions come together
+ * in Discord, often the same day, because half of what decides a run is the
+ * wind.
+ */
+const nextRun = upcomingEvents[0];
+const nextRunReadout = nextRun
+    ? `${dateFmt.format(nextRun.date).toUpperCase()} · ${nextRun.location}`
+    : "JUST CHECK THE CALENDAR";
+
+const CHANNEL = "https://www.youtube.com/@propculturefpv";
+const DISCORD = "https://discord.gg/tNTTPzkrra";
+---
+
+<Layout title={home.title} description={description} image="/poster.jpg">
+    <section class="relative bg-ink-950 text-bone overflow-hidden">
+        {/* The field on the badge is near black and the ring glows off it.
+        Two soft rust washes do the same here so the hero is not a flat slab,
+        and they sit behind the content at -z so nothing is clickable. */}
+        <div
+            class="pointer-events-none absolute -top-40 -left-32 h-[32rem] w-[32rem] rounded-full bg-rust-500/20 blur-3xl"
+            aria-hidden="true"
+        >
+        </div>
+        <div
+            class="pointer-events-none absolute -bottom-52 right-0 h-[30rem] w-[30rem] rounded-full bg-rust-700/20 blur-3xl"
+            aria-hidden="true"
+        >
+        </div>
+        {/* The badge, debossed into the field it was drawn on. Big, because
+        a crew wears its patch where people can see it, and faint, because the
+        headline has to win. Bleeding off the left edge reads as a stamp on
+        the page rather than a logo placed on it. */}
+        <img
+            src="/logo.svg"
+            alt=""
+            aria-hidden="true"
+            width="760"
+            height="760"
+            loading="eager"
+            class="pointer-events-none absolute -left-40 top-1/2 hidden h-[34rem] w-[34rem] -translate-y-1/2 opacity-[0.07] mix-blend-screen lg:block"
+        />
+
+        {/* Viewfinder ticks. Four corner brackets, the way a goggle feed
+        frames what the camera can see. Decorative and hidden from the reader
+        a screen reader is driving. */}
+        {
+            [
+                "left-4 top-4 border-l-2 border-t-2",
+                "right-4 top-4 border-r-2 border-t-2",
+                "left-4 bottom-4 border-l-2 border-b-2",
+                "right-4 bottom-4 border-r-2 border-b-2",
+            ].map((corner) => (
+                <span
+                    aria-hidden="true"
+                    class:list={[
+                        "pointer-events-none absolute hidden h-6 w-6 border-rust-500/50 md:block",
+                        corner,
+                    ]}
+                />
+            ))
+        }
+
+        <div class="relative max-w-7xl mx-auto px-6 py-20 lg:py-28">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+                <div>
+                    <p class="kicker text-rust-400">{home.kicker}</p>
+                    <h1
+                        class="mt-3 text-4xl md:text-5xl xl:text-6xl font-bold leading-[1.05] text-balance"
+                    >
+                        {home.headline}
+                    </h1>
+                    <p class="mt-6 text-lg leading-relaxed text-ink-300 max-w-xl text-pretty">
+                        {home.lede}
+                    </p>
+
+                    <div class="mt-8 flex flex-wrap gap-4">
+                        <a
+                            href="/new-to-fpv"
+                            class="inline-flex items-center justify-center px-6 py-3 rounded-full bg-rust-500 hover:bg-rust-600 text-white font-display font-semibold uppercase tracking-[0.08em] text-sm transition"
+                        >
+                            New to FPV
+                        </a>
+                        <a
+                            href="/join"
+                            class="inline-flex items-center justify-center px-6 py-3 rounded-full bg-bone/10 hover:bg-bone/20 text-bone font-display font-semibold uppercase tracking-[0.08em] text-sm transition"
+                        >
+                            Join the crew
+                        </a>
+                        <a
+                            href={CHANNEL}
+                            rel="noopener"
+                            class="inline-flex items-center justify-center px-6 py-3 rounded-full border border-ink-600 hover:border-rust-400 hover:text-rust-300 text-bone font-display font-semibold uppercase tracking-[0.08em] text-sm transition"
+                        >
+                            Watch
+                        </a>
+                    </div>
+                </div>
+
+                <figure class="m-0">
+                    {/*
+                        Muted, autoplaying and looping, which is the only kind
+                        of video a browser will start on its own. So the loop is
+                        decoration and can never be the only place something is
+                        said: the caption below carries the words, and the link
+                        is there because a loop that makes somebody want the
+                        whole thing should have somewhere to send them.
+
+                        The file itself is still the old general purpose flight
+                        loop. Swapping it for the downtown cut is one edit to
+                        src/data/footage.ts and nothing here changes.
+                    */}
+                    <div
+                        class="relative rounded-2xl overflow-hidden shadow-2xl bg-ink-800 ring-1 ring-rust-500/25"
+                    >
+                        <video
+                            class="w-full h-full object-cover"
+                            autoplay
+                            muted
+                            loop
+                            playsinline
+                            aria-label={heroLoop.caption}
+                            poster={heroLoop.poster}
+                        >
+                            <source src={heroLoop.src} type="video/mp4" />
+                        </video>
+                        <div
+                            class="absolute inset-0 bg-gradient-to-tr from-black/40 to-transparent pointer-events-none"
+                        >
+                        </div>
+                    </div>
+                    <figcaption class="mt-3 text-sm text-ink-400">
+                        {heroLoop.caption}{" "}
+                        <a
+                            href={heroLoop.fullUrl}
+                            rel="noopener"
+                            class="font-semibold text-rust-400 hover:text-rust-300"
+                        >
+                            {heroLoop.fullLabel} →
+                        </a>
+                    </figcaption>
+                </figure>
+            </div>
+        </div>
+    </section>
+
+    {/* The ops strip: when the crew next goes out, stated once, in the band
+    colour, directly under the hero. A club's board says what is happening
+    this week before it says anything about itself.
+
+    It is never allowed to read as a dead end. With nothing on the calendar
+    this says where runs actually get planned, because most weeks the next one
+    is being decided in Discord on the day, not because nobody is flying. */}
+    <aside
+        class="border-y border-rust-700/40 bg-rust-500 text-white"
+        aria-label="Next session"
+    >
+        <div
+            class="osd mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-1 px-6 py-3"
+        >
+            <span
+                class="flex items-center gap-2 whitespace-nowrap text-white/80"
+            >
+                <span
+                    aria-hidden="true"
+                    class="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-white"
+                ></span>
+                Next Up
+            </span>
+            <span class="min-w-0">{nextRunReadout}</span>
+            <a
+                href={nextRun ? `/events/${nextRun.slug}` : "/events"}
+                class="ml-auto whitespace-nowrap underline underline-offset-4 decoration-white/40 hover:decoration-white"
+            >
+                {nextRun ? "Details & map" : "Full schedule"} &rarr;
+            </a>
+        </div>
+    </aside>
+
+    {
+        /*
+            What people said when they stopped to talk. Rendered only when
+            there is something to render, the same rule the YouTube grid
+            follows, because a heading over an empty space is worse than no
+            section. src/data/reactions.ts is empty until somebody writes down
+            what was actually said on a run; it must never be filled with
+            plausible sounding quotes.
+        */
+        reactions.length > 0 && (
+            <section class="bg-rust-950 text-white py-20">
+                <div class="max-w-7xl mx-auto px-6">
+                    <h2 class="text-3xl md:text-4xl font-bold">
+                        What People Say When They Stop
+                    </h2>
+                    <p class="mt-2 text-rust-200">
+                        Downtown, mid run, to whoever was holding the spare
+                        goggles.
+                    </p>
+                    <div class="mt-12 grid grid-cols-1 md:grid-cols-3 gap-8">
+                        {reactions.map((reaction) => (
+                            <figure class="m-0 rounded-2xl bg-white/5 p-8">
+                                <blockquote class="text-lg leading-relaxed">
+                                    “{reaction.quote}”
+                                </blockquote>
+                                <figcaption class="mt-4 text-sm text-rust-200">
+                                    {reaction.name ?? reaction.who}
+                                    {reaction.name && ` · ${reaction.who}`}
+                                    {reaction.where && ` · ${reaction.where}`}
+                                </figcaption>
+                            </figure>
+                        ))}
+                    </div>
+                </div>
+            </section>
+        )
+    }
+
+    <section
+        class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20"
+    >
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="text-center max-w-3xl mx-auto">
+                <h2 class="text-3xl md:text-4xl font-bold">
+                    {home.whatWeDo.heading}
+                </h2>
+                <p class="mt-4 text-lg text-ink-600 dark:text-ink-400">
+                    {home.whatWeDo.lede}
+                </p>
+            </div>
+
+            {/* Four cards, and it should stay four: the row is built for them
+            and a fifth breaks it at every width.
+
+            The icons used to be emoji. A wrench, a laptop, an airliner and a
+            rocket are the stock pictograms of a STEM club and two of them are
+            not even the right aircraft, so they were the one thing on the page
+            that could not be brought in line with the badge. These are line
+            icons in a rust ring, which is the badge's own shape at card size. */}
+            <div
+                class="mt-16 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8"
+            >
+                {
+                    pillars.map((pillar) => (
+                        <div class="group bg-white dark:bg-ink-900 rounded-2xl p-8 ring-1 ring-ink-200 dark:ring-ink-800 hover:ring-rust-500/50 shadow-sm hover:shadow-md transition">
+                            <div class="flex h-12 w-12 items-center justify-center rounded-full ring-2 ring-rust-500/40 text-rust-600 dark:text-rust-400 group-hover:ring-rust-500 transition">
+                                <svg
+                                    width="22"
+                                    height="22"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.75"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <Fragment set:html={pillar.icon} />
+                                </svg>
+                            </div>
+                            <h3 class="mt-5 text-xl font-semibold">
+                                {pillar.title}
+                            </h3>
+                            <p class="mt-2 text-ink-600 dark:text-ink-400">
+                                {pillar.body}
+                            </p>
+                        </div>
+                    ))
+                }
+        </div>
+    </section>
+
+    <section class="bg-white dark:bg-ink-900 py-20">
+        <div class="max-w-5xl mx-auto px-6">
+            <div class="grid gap-10 lg:grid-cols-2 lg:items-center">
+                <div>
+                    <h2
+                        class="text-3xl md:text-4xl font-bold text-ink-900 dark:text-ink-100"
+                    >
+                        {home.newcomer.heading}
+                    </h2>
+                    <p class="mt-4 text-lg text-ink-600 dark:text-ink-400">
+                        {home.newcomer.lede}
+                    </p>
+                    <div class="mt-8 flex flex-wrap gap-4">
+                        <a
+                            href="/new-to-fpv"
+                            class="inline-flex items-center justify-center px-6 py-3 rounded-full bg-rust-500 hover:bg-rust-600 text-white font-semibold font-display uppercase tracking-[0.08em] text-sm transition"
+                        >
+                            Start here
+                        </a>
+                        <a
+                            href="/how-we-fly"
+                            class="inline-flex items-center justify-center px-6 py-3 rounded-full border border-ink-300 dark:border-ink-700 font-semibold font-display uppercase tracking-[0.08em] text-sm text-ink-900 dark:text-ink-100 hover:border-rust-500 hover:text-rust-600 dark:hover:text-rust-400 transition"
+                        >
+                            How we fly
+                        </a>
+                    </div>
+                </div>
+                <dl class="grid gap-6 sm:grid-cols-2">
+                    <div
+                        class="rounded-2xl border-l-2 border-rust-500 bg-ink-50 dark:bg-ink-800 p-6"
+                    >
+                        <dt class="font-mono text-3xl font-bold tabular-nums text-rust-600 dark:text-rust-400">
+                            24 g
+                        </dt>
+                        <dd class="mt-2 text-ink-600 dark:text-ink-400">
+                            What a tiny drone weighs.
+                        </dd>
+                    </div>
+                    <div
+                        class="rounded-2xl border-l-2 border-rust-500 bg-ink-50 dark:bg-ink-800 p-6"
+                    >
+                        <dt class="font-mono text-3xl font-bold tabular-nums text-rust-600 dark:text-rust-400">
+                            $0
+                        </dt>
+                        <dd class="mt-2 text-ink-600 dark:text-ink-400">
+                            What a first session costs you, including the loan
+                            of a set of goggles.
+                        </dd>
+                    </div>
+                </dl>
+            </div>
+        </div>
+    </section>
+
+    {
+        /*
+           No events, no band. The club plans ahead, so an empty calendar
+           is the rare case and not a state the front page should give a
+           heading to. This used to carry a card explaining that a run was
+           probably being planned in Discord, which spent ten lines of the
+           front page on the week nothing is booked. The lede above the
+           list already says where runs get planned, and the hero strip
+           still points at the calendar.
+        */
+        showEvents && (
+            <section class:list={[eventsBand, "py-20"]}>
+                <div class="max-w-7xl mx-auto px-6">
+                    <div
+                        class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-12"
+                    >
+                        <div>
+                            <h2 class="text-3xl md:text-4xl font-bold">
+                                {home.events.heading}
+                            </h2>
+                            <p class="mt-2 text-ink-600 dark:text-ink-400">
+                                {home.events.lede}
+                            </p>
+                        </div>
+                        <a
+                            href="/events"
+                            class="text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 font-semibold"
+                        >
+                            Full schedule →
+                        </a>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                        {upcomingEvents.map((event) => (
+                            <article class="rounded-2xl bg-white dark:bg-ink-800 p-6 shadow-sm hover:shadow-md transition flex flex-col">
+                                <p class="text-sm uppercase tracking-wider text-rust-600 dark:text-rust-400 font-semibold">
+                                    {dateFmt.format(event.date)}
+                                </p>
+                                <h3 class="mt-2 text-xl font-semibold text-ink-900 dark:text-ink-100">
+                                    <a
+                                        href={`/events/${event.slug}`}
+                                        class="hover:text-rust-600 dark:hover:text-rust-400"
+                                    >
+                                        {event.title}
+                                    </a>
+                                </h3>
+                                <p class="mt-1 text-sm text-ink-500 dark:text-ink-400">
+                                    {formatTimeRange(
+                                        event.date,
+                                        event.endDate,
+                                    )}{" "}
+                                    · {event.location}
+                                </p>
+                                <p
+                                    class="rendered-prose mt-4 text-ink-700 dark:text-ink-300 flex-1"
+                                    set:html={renderInline(event.description)}
+                                />
+                                <div class="mt-6 flex flex-wrap gap-x-5 gap-y-2">
+                                    <a
+                                        href={`/events/${event.slug}`}
+                                        class="inline-flex items-center font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300"
+                                    >
+                                        Details & map →
+                                    </a>
+                                    {event.rsvpUrl && (
+                                        <a
+                                            href={event.rsvpUrl}
+                                            rel="noopener"
+                                            class="inline-flex items-center font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300"
+                                        >
+                                            RSVP →
+                                        </a>
+                                    )}
+                                </div>
+                            </article>
+                        ))}
+                    </div>
+                </div>
+            </section>
+        )
+    }
+
+    {
+        showVideos && (
+            <section id="recent-flights" class:list={[flightsBand, "py-20"]}>
+                <div class="max-w-7xl mx-auto px-6">
+                    <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-12">
+                        <div>
+                            <h2 class="text-3xl md:text-4xl font-bold">
+                                {home.flights.heading}
+                            </h2>
+                            <p class="mt-2 text-ink-600 dark:text-ink-400">
+                                {home.flights.lede}
+                            </p>
+                        </div>
+                        {/* The club's channel, not a personal one. The row is
+                        fed by several channels, and this link is the answer to
+                        "where do I follow Prop Culture". */}
+                        <a
+                            href={CHANNEL}
+                            rel="noopener"
+                            class="text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 font-semibold"
+                        >
+                            Watch on YouTube →
+                        </a>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+                        {videos.map((video) => (
+                            <a
+                                href={video.url}
+                                rel="noopener"
+                                target="_blank"
+                                class="group block rounded-2xl overflow-hidden bg-ink-50 dark:bg-ink-950 shadow-sm hover:shadow-md transition"
+                            >
+                                <div class="aspect-video overflow-hidden bg-ink-200 dark:bg-ink-800">
+                                    <img
+                                        src={video.thumbnail}
+                                        alt={video.title}
+                                        loading="lazy"
+                                        class="w-full h-full object-cover group-hover:scale-105 transition"
+                                    />
+                                </div>
+                                <div class="p-4">
+                                    <h3 class="font-semibold line-clamp-2 group-hover:text-rust-600 dark:group-hover:text-rust-400 transition">
+                                        {video.title}
+                                    </h3>
+                                    {video.credit && (
+                                        <p class="mt-2 text-sm text-ink-600 dark:text-ink-400">
+                                            From {video.credit}
+                                        </p>
+                                    )}
+                                </div>
+                            </a>
+                        ))}
+                    </div>
+                </div>
+            </section>
+        )
+    }
+
+    <section class:list={[joinBand, "py-20"]}>
+        <div class="max-w-3xl mx-auto px-6 text-center">
+            <h2 class="text-3xl md:text-4xl font-bold">{home.join.heading}</h2>
+            <p class="mt-4 text-lg text-ink-600 dark:text-ink-400">
+                {home.join.lede}
+            </p>
+            <div class="mt-8 flex flex-wrap justify-center gap-4">
+                <a
+                    href={DISCORD}
+                    rel="noopener"
+                    class="inline-flex items-center justify-center px-6 py-3 rounded-full bg-rust-500 hover:bg-rust-600 text-white font-semibold font-display uppercase tracking-[0.08em] text-sm transition"
+                >
+                    Join the Club on Discord
+                </a>
+                <a
+                    href="/join"
+                    class="inline-flex items-center justify-center px-6 py-3 rounded-full border border-ink-300 dark:border-ink-700 font-semibold font-display uppercase tracking-[0.08em] text-sm text-ink-900 dark:text-ink-100 hover:border-rust-500 hover:text-rust-600 dark:hover:text-rust-400 transition"
+                >
+                    What a first session looks like
+                </a>
+            </div>
+        </div>
+    </section>
+</Layout>

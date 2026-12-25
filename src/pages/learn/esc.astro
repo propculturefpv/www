@@ -1,0 +1,357 @@
+---
+import Layout from "../../components/Layout.astro";
+import MotorCycle from "../../components/learn/MotorCycle.astro";
+import PhaseWaves from "../../components/learn/PhaseWaves.astro";
+import PwmRipple from "../../components/learn/PwmRipple.astro";
+import { learnArticles } from "../../data/learn";
+
+/**
+ * How It Works, part 1: how an ESC makes a motor turn.
+ *
+ * Pure electromechanics, from first principles: a battery is a steady voltage,
+ * a motor needs a field that turns, and the ESC is the machine in between.
+ * The opening line is Nicholas's and stays as written. The article ends on
+ * the one open question, how the ESC is told its duty cycle, and hands off to
+ * /learn/dshot, which picks up from exactly there.
+ *
+ * Voice and layout follow the notes on /learn in CLAUDE.md: plain sentences,
+ * no spec-sheet lines, no rules aimed at the reader, figures that carry the
+ * explanation while the prose says what to notice.
+ *
+ * Every number in a figure comes from `src/lib/learn/esc.mjs`, tested by
+ * `scripts/check-esc.mjs`. Numbers in the prose that a figure also shows
+ * (45% of 16.8 V, 7 pole pairs, 21,000 steps a second at 30,000 RPM) are
+ * held there too, so if one changes, change both.
+ */
+
+const article = learnArticles.find((a) => a.slug === "esc")!;
+const next = learnArticles.find((a) => a.slug === "dshot");
+const description = article.summary;
+
+const prose = "mt-6 space-y-5 text-lg text-ink-700 dark:text-ink-300";
+const h2 = "text-3xl md:text-4xl font-bold text-ink-900 dark:text-ink-100";
+const link =
+    "font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4";
+
+const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    headline: "How an ESC makes a motor turn",
+    description,
+    author: { "@type": "Organization", name: "Prop Culture Flight Club" },
+};
+---
+
+<Layout title="How An ESC Makes A Motor Turn" description={description} image="/poster.jpg">
+    <script
+        type="application/ld+json"
+        slot="structured-data"
+        set:html={JSON.stringify(structuredData)}
+    />
+
+    <section class="bg-ink-900 text-white">
+        <div class="max-w-4xl mx-auto px-6 py-20">
+            <p class="kicker text-rust-400">
+                <a href="/learn" class="hover:text-rust-300">How It Works</a>
+            </p>
+            <h1 class="mt-2 text-4xl md:text-5xl xl:text-6xl font-bold leading-tight">
+                How An ESC Makes A Motor Turn
+            </h1>
+            <p class="mt-6 text-xl md:text-2xl text-ink-200 leading-relaxed">
+                A battery gives you one thing: a steady voltage, always pushing
+                the same way. A motor needs a magnetic field that turns. The ESC
+                is the machine in between, six switches that chop that flat DC
+                into three phases, timed to the magnets, fast enough to spin a
+                prop at thirty thousand RPM.
+            </p>
+        </div>
+    </section>
+
+    {/* --- 1. The battery ------------------------------------------------- */}
+    <section class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20">
+        <div class="max-w-3xl mx-auto px-6">
+            <h2 class={h2}>The Battery: One Direction, One Pressure</h2>
+            <div class={prose}>
+                <p>
+                    Start with the battery. A LiPo is a stack of cells, each
+                    at about 4.2 volts when full, so a 4S pack sits at 16.8
+                    volts. That voltage behaves like pressure, and it only
+                    ever pushes in one direction: out of the positive lead,
+                    through whatever is connected, and back into the negative.
+                    Left to itself, it holds steady.
+                </p>
+                <p>
+                    If you connect a motor directly across that pack, the
+                    result is brief. The motor jerks once, settles where its
+                    magnets line up with the single field the battery can
+                    produce, and stays there drawing a lot of current. A
+                    steady voltage produces a steady field. Rotation needs a
+                    field that moves, and the battery has no way to move it.
+                </p>
+            </div>
+
+            {/* --- 2. The motor ------------------------------------------- */}
+            <h2 class:list={[h2, "mt-16"]}>The Motor: Coils On The Inside, Magnets On The Outside</h2>
+            <div class={prose}>
+                <p>
+                    A brushless motor has two main parts. The stator is fixed
+                    to the arm: a ring of iron teeth, each wound with copper.
+                    The bell fits over it and spins, with permanent magnets
+                    bonded to its inner wall.
+                </p>
+                <p>
+                    The principle it relies on is simple. Current through a
+                    coil turns that coil into a magnet for as long as the
+                    current flows, and reversing the current reverses the
+                    magnet. The copper on the stator is wound into three
+                    groups, and the three wires on every motor are the ends of
+                    those groups. Choosing which group carries current, and in
+                    which direction, chooses where the stator's field points.
+                </p>
+                <p>
+                    The bell rides on bearings, and the only link between the
+                    spinning part and the fixed part is the magnetic field
+                    across a small air gap. That is what brushless means.
+                    Nothing rubs, so in normal use the bearings are the only
+                    part that wears.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    {/* --- 3/4. Switches and commutation --------------------------------- */}
+    <section class="bg-white dark:bg-ink-900 py-20">
+        <div class="max-w-3xl mx-auto px-6">
+            <h2 class={h2}>Six Switches</h2>
+            <div class={prose}>
+                <p>
+                    Choosing where the field points is the ESC's job. Inside
+                    it are six switches, MOSFETs, which go from fully off to
+                    fully on in a fraction of a microsecond. They are arranged
+                    in three pairs, one pair for each motor wire. The upper
+                    switch in a pair connects that wire to battery positive,
+                    the lower switch connects it to battery negative, and with
+                    both open the wire is connected to nothing.
+                </p>
+                <p>
+                    One combination is never used: both switches in the same
+                    pair closed at once. That would connect positive directly
+                    to negative through a few milliohms of silicon, and a good
+                    part of the ESC firmware's design exists to make sure it
+                    never happens.
+                </p>
+            </div>
+        </div>
+        <div class="max-w-5xl mx-auto px-6">
+            <MotorCycle />
+        </div>
+        <div class="max-w-3xl mx-auto px-6">
+            <h2 class:list={[h2, "mt-6"]}>Commutation: Stepping The Field Around</h2>
+            <div class={prose}>
+                <p>
+                    At any given moment the ESC ties one wire to positive,
+                    another to negative, and leaves the third disconnected.
+                    Current flows in through one coil group and out through
+                    another, and the stator's field points between them.
+                    Moving to the next pairing turns the field sixty degrees.
+                </p>
+                <p>
+                    Each pairing shares one wire with the one before it, so
+                    the field advances in even steps rather than jumping
+                    across the motor. Six pairings carry it all the way
+                    around, and that is one electrical cycle. Running the same
+                    six in reverse order turns the motor the other way.
+                </p>
+                <p>
+                    The magnets in the bell follow the field, and the ESC
+                    keeps the field slightly ahead of them so the pull is
+                    always in the direction of travel. Advancing to the next
+                    pairing is called commutation, and its timing matters.
+                    Switch too early and the field gets too far ahead, so the
+                    pull weakens. Switch too late and the magnets catch up,
+                    the pull fades, and then it begins to work against them.
+                    To switch at the right moment, the ESC needs to know where
+                    the magnets are.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    {/* --- 5. Back EMF ---------------------------------------------------- */}
+    <section class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20">
+        <div class="max-w-3xl mx-auto px-6">
+            <h2 class={h2}>Listening To The Wire It Isn't Using</h2>
+            <div class={prose}>
+                <p>
+                    The motors on our quads have no position sensor, so the
+                    ESC infers the magnets' position from the motor itself. It
+                    uses the same effect that makes the motor work, running in
+                    reverse: a magnet moving past a coil induces a voltage in
+                    it. This is called back EMF, and it is the same principle
+                    a generator relies on.
+                </p>
+                <p>
+                    On the two wires being driven, the battery voltage swamps
+                    that small signal. The third wire, the one left floating,
+                    has nothing driving it, so the passing magnets move its
+                    voltage from one rail toward the other. Halfway through
+                    each step that voltage crosses the midpoint. The crossing
+                    always falls thirty electrical degrees before the next
+                    step is due, so the ESC detects it, waits that long, and
+                    switches.
+                </p>
+            </div>
+        </div>
+        <div class="max-w-5xl mx-auto px-6">
+            <PhaseWaves />
+        </div>
+        <div class="max-w-3xl mx-auto px-6">
+            <div class={prose}>
+                <p>
+                    The top row of the figure is the battery, and it stays
+                    flat for the whole cycle. The three rows below show how
+                    the ESC divides that one steady voltage among the motor's
+                    wires. Each spends a third of the cycle on positive, a
+                    third on negative, and a third floating, which is when the
+                    ESC uses it to listen.
+                </p>
+                <p>
+                    This also explains how a motor starts. A motor that isn't
+                    turning produces no back EMF, so there is nothing to
+                    detect. Every ESC starts a motor without feedback,
+                    stepping through a few pairings on a fixed schedule until
+                    the motor turns fast enough to be heard. That is the brief
+                    stutter sometimes audible at spin-up, and it is why a
+                    motor with a bent shaft or a tight bearing may fail to
+                    start even though it would run once moving. The timing
+                    setting in ESC firmware controls how far ahead of those
+                    thirty degrees the ESC switches, which gives current in
+                    the winding time to build.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    {/* --- 6. Duty cycle -------------------------------------------------- */}
+    <section class="bg-white dark:bg-ink-900 py-20">
+        <div class="max-w-3xl mx-auto px-6">
+            <h2 class={h2}>How Hard It Pulls</h2>
+            <div class={prose}>
+                <p>
+                    So far, the ESC has decided which way the field points. It
+                    has not decided how strongly. The pack supplies a constant
+                    16.8 volts, and if the ESC simply connected it for every
+                    step, the motor would have only one speed: full.
+                </p>
+                <p>
+                    To control strength, the ESC turns the upper switch on and
+                    off rapidly, tens of thousands of times a second, for as
+                    long as each pairing is active. The winding is copper on
+                    an iron core, so it has inductance, which resists sudden
+                    changes in current. Current rises while the switch is on
+                    and falls gradually while it is off, and the winding
+                    responds to the average.
+                </p>
+            </div>
+        </div>
+        <div class="max-w-5xl mx-auto px-6">
+            <PwmRipple />
+        </div>
+        <div class="max-w-3xl mx-auto px-6">
+            <div class={prose}>
+                <p>
+                    The fraction of each period the switch spends on is called
+                    the duty cycle. At 45% on a full 4S pack, the winding
+                    behaves as though it were connected to about 7.6 volts.
+                    Lower voltage drives less current, less current makes a
+                    weaker field, and the motor speeds up until its own back
+                    EMF and the drag of the prop balance what it is being
+                    given. A higher duty cycle moves that balance point
+                    higher. The duty cycle is, in effect, the throttle, and it
+                    is the one value the ESC needs from outside.
+                </p>
+                <p>
+                    The switching has a cost. Each time a switch changes state
+                    it spends a brief moment only partly on, carrying current
+                    while dropping voltage, and that energy becomes heat.
+                    Across tens of thousands of transitions a second, six
+                    switches, and tens of amps, it accounts for most of an
+                    ESC's heat. It is why firmware offering higher switching
+                    rates trades a smoother motor for a warmer board, and why
+                    the ESC is the largest source of electrical noise on a
+                    quad: fast edges on large currents, close to every signal
+                    wire in the stack.
+                </p>
+            </div>
+
+            {/* --- 7. Magnet count ---------------------------------------- */}
+            <h2 class:list={[h2, "mt-16"]}>Seven Cycles A Turn</h2>
+            <div class={prose}>
+                <p>
+                    The figures show a single pair of magnets for clarity. A
+                    typical 5 inch motor has fourteen magnets, or seven pairs,
+                    and twelve stator teeth rather than three coils. The
+                    principle is the same; only the ratio changes. With seven
+                    pairs, one electrical cycle moves the bell a seventh of a
+                    turn, so the ESC completes its six steps seven times for
+                    every mechanical revolution.
+                </p>
+                <p>
+                    At thirty thousand RPM, that comes to 210,000 electrical
+                    cycles a minute. The ESC changes pairings 21,000 times a
+                    second, detects a zero crossing before each one, and runs
+                    its duty cycle switching within every step, all on a small
+                    and inexpensive microcontroller.
+                </p>
+            </div>
+
+            {/* --- 8. Hand off --------------------------------------------- */}
+            <h2 class:list={[h2, "mt-16"]}>The One Number It Needs</h2>
+            <div class={prose}>
+                <p>
+                    The ESC handles all of this on its own: which wire to
+                    drive, in which direction, when to step, and how to start.
+                    What it cannot determine is how hard to push. That comes
+                    from the flight controller, which recalculates what all
+                    four motors should be doing thousands of times a second.
+                    Each result has to reach its ESC as a duty cycle, over a
+                    wire that runs right beside all of this switching noise,
+                    and arrive intact.
+                </p>
+            </div>
+
+            {
+                next && (
+                    <a
+                        href={`/learn/${next.slug}`}
+                        class="group mt-10 block rounded-2xl bg-ink-900 text-white ring-1 ring-ink-800 p-6 hover:ring-rust-500 transition"
+                    >
+                        <p class="text-sm text-ink-400">Part 2</p>
+                        <p class="mt-1 text-2xl font-display font-bold group-hover:text-rust-300">
+                            {next.title}: how that number gets across the wire →
+                        </p>
+                    </a>
+                )
+            }
+
+            <div class="mt-12 rounded-2xl bg-ink-50 dark:bg-ink-950 ring-1 ring-ink-200 dark:ring-ink-800 p-6">
+                <p class="kicker text-rust-600 dark:text-rust-400">Keep going</p>
+                <ul class="mt-4 space-y-3 text-lg text-ink-700 dark:text-ink-300">
+                    <li>
+                        <a href="/learn" class={link}>The whole How It Works series</a>
+                    </li>
+                    <li>
+                        <a href="/glossary" class={link}>The glossary</a>, for
+                        ESC, KV, cell count and the rest of the words on this
+                        page
+                    </li>
+                    <li>
+                        Back EMF on a scope, and a motor starting without
+                        feedback, are both easier to follow in person.{" "}
+                        <a href="/join" class={link}>Come by the bench</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </section>
+</Layout>

@@ -1,0 +1,243 @@
+---
+import {
+    LINK_CATEGORIES,
+    MAX_LINK_BLURB,
+    MAX_LINK_NAME,
+    MAX_LINK_POSITION,
+    MAX_LINK_URL,
+} from "../lib/links/config";
+import type { LinkRecord } from "../lib/links/store";
+
+/**
+ * The links form, used to add one and to change one.
+ *
+ * One component for both, the same way `EventForm` and `ProfileForm` are, so
+ * the limits and the field list have one implementation and there is no field
+ * that exists on the add form and not the edit form. Which it is doing is
+ * decided entirely by `link`: null means a new entry and a POST, a record
+ * means an edit and a PUT.
+ *
+ * The sections come from `LINK_CATEGORIES` rather than being typed out here,
+ * so renaming a heading or adding one is a change in a single module and this
+ * form follows it.
+ */
+interface Props {
+    /** The entry being edited, or null to add one. */
+    link: LinkRecord | null;
+}
+
+const { link } = Astro.props;
+
+const endpoint = link ? `/api/links/${link.id}` : "/api/links";
+const method = link ? "PUT" : "POST";
+
+const field =
+    "mt-2 w-full rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 px-3 py-2 outline-none focus:border-rust-500 dark:focus:border-rust-400 disabled:opacity-50";
+const label = "block font-semibold text-ink-900 dark:text-ink-100";
+const hint = "mt-2 text-sm text-ink-500 dark:text-ink-400";
+---
+
+<form
+    id="link-form"
+    class="max-w-2xl"
+    data-endpoint={endpoint}
+    data-method={method}
+>
+    <div>
+        <label for="ln-name" class={label}>Name</label>
+        <input
+            id="ln-name"
+            type="text"
+            maxlength={MAX_LINK_NAME}
+            value={link?.name ?? ""}
+            placeholder="What they call themselves"
+            class={field}
+        />
+    </div>
+
+    <div class="mt-6">
+        <label for="ln-url" class={label}>Address</label>
+        <input
+            id="ln-url"
+            type="url"
+            maxlength={MAX_LINK_URL}
+            value={link?.url ?? ""}
+            placeholder="https://"
+            class={field}
+        />
+        <p class={hint}>
+            Has to start with <code>https://</code> or <code>http://</code>.
+            Paste the plain address rather than a share link with tracking
+            parameters on the end, and link the page they would want linked:
+            their own site over a social profile, where they have one.
+        </p>
+    </div>
+
+    <div class="mt-6">
+        <label for="ln-blurb" class={label}>What to say about them</label>
+        <textarea
+            id="ln-blurb"
+            rows="3"
+            maxlength={MAX_LINK_BLURB}
+            placeholder="A sentence. Who they are to us, in the words you would use out loud."
+            class={field}>{link?.blurb ?? ""}</textarea
+        >
+        <p class={hint}>
+            Up to {MAX_LINK_BLURB} characters, plain text, no markdown. Optional:
+            a card with a name and a link on it is a perfectly good card. The
+            useful version of this is the thing a reader cannot work out from
+            the name, so "the crew we fly the downtown spots with" rather than
+            "an FPV crew".
+        </p>
+    </div>
+
+    <div class="mt-6 grid gap-6 sm:grid-cols-2">
+        <div>
+            <label for="ln-category" class={label}>Section</label>
+            <select id="ln-category" class={field}>
+                {
+                    LINK_CATEGORIES.map((category) => (
+                        <option
+                            value={category.slug}
+                            selected={
+                                link
+                                    ? link.category === category.slug
+                                    : category.slug === "friends"
+                            }
+                        >
+                            {category.title}
+                        </option>
+                    ))
+                }
+            </select>
+        </div>
+        <div>
+            <label for="ln-visibility" class={label}>On the page</label>
+            <select id="ln-visibility" class={field}>
+                <option
+                    value="listed"
+                    selected={link ? link.visibility === "listed" : true}>Listed</option
+                >
+                <option value="unlisted" selected={link?.visibility === "unlisted"}
+                    >Unlisted</option
+                >
+            </select>
+        </div>
+    </div>
+    <p class={hint}>
+        Unlisted keeps the entry and everything written on it and simply does
+        not render it, which is how an entry gets written before the club has
+        agreed on it, and how somebody comes off the page without the blurb
+        being thrown away.
+    </p>
+
+    <div class="mt-6">
+        <label for="ln-position" class={label}>Sort order</label>
+        <input
+            id="ln-position"
+            type="number"
+            min="0"
+            max={MAX_LINK_POSITION}
+            value={link && link.position ? String(link.position) : ""}
+            placeholder="0"
+            class={field}
+        />
+        <p class={hint}>
+            Pinned entries come first inside the section, lowest number
+            first. Leave it empty and the entry sorts alphabetically after
+            anything that has a number, which is what you want for almost all
+            of them.
+        </p>
+    </div>
+
+    <div class="mt-8 border-t border-ink-200 dark:border-ink-700 pt-6">
+        <button
+            id="ln-save"
+            type="submit"
+            class="rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition cursor-pointer disabled:opacity-50"
+        >
+            {link ? "Save changes" : "Add the link"}
+        </button>
+        <span id="ln-note" class="ml-3 text-sm text-ink-500 dark:text-ink-400"></span>
+        <p
+            id="ln-error"
+            class="hidden mt-4 rounded border border-danger-300 dark:border-danger-900 bg-danger-50 dark:bg-danger-950 px-4 py-3 text-danger-700 dark:text-danger-300"
+        >
+        </p>
+    </div>
+</form>
+
+<script>
+    const form = document.getElementById("link-form") as HTMLFormElement | null;
+    if (form) {
+        const endpoint = form.dataset.endpoint ?? "/api/links";
+        const method = form.dataset.method ?? "POST";
+        const save = document.getElementById("ln-save") as HTMLButtonElement;
+        const note = document.getElementById("ln-note") as HTMLElement;
+        const error = document.getElementById("ln-error") as HTMLElement;
+
+        const value = (id: string): string => {
+            const el = document.getElementById(id) as
+                | HTMLInputElement
+                | HTMLTextAreaElement
+                | HTMLSelectElement
+                | null;
+            return el ? el.value : "";
+        };
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            error.classList.add("hidden");
+            error.textContent = "";
+            save.disabled = true;
+            note.textContent = "Saving...";
+
+            try {
+                const res = await fetch(endpoint, {
+                    method,
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({
+                        name: value("ln-name"),
+                        url: value("ln-url"),
+                        blurb: value("ln-blurb"),
+                        category: value("ln-category"),
+                        visibility: value("ln-visibility"),
+                        position: value("ln-position"),
+                    }),
+                });
+
+                const body = (await res.json()) as {
+                    error?: string;
+                    link?: { id?: string };
+                    created?: boolean;
+                };
+
+                if (!res.ok) {
+                    note.textContent = "";
+                    error.textContent =
+                        body.error ?? "That did not save. Try again in a moment.";
+                    error.classList.remove("hidden");
+                    return;
+                }
+
+                // A new entry reloads the panel, so the next thing on screen is
+                // the page with it on rather than a filled-in form that looks
+                // like nothing happened. An edit stays put, since the thing
+                // being changed is already on screen.
+                if (body.created) {
+                    window.location.href = "/admin/links";
+                    return;
+                }
+
+                note.textContent = "Saved. It is live on /links";
+            } catch {
+                note.textContent = "";
+                error.textContent =
+                    "That did not save. Check your connection and try again.";
+                error.classList.remove("hidden");
+            } finally {
+                save.disabled = false;
+            }
+        });
+    }
+</script>

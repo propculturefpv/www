@@ -1,0 +1,218 @@
+---
+/**
+ * The first figure on /learn/gyro: how a MEMS gyro feels rotation.
+ *
+ * A proof mass on springs, driven back and forth on purpose. Rotate the chip
+ * and the Coriolis effect pushes the moving mass sideways, in proportion to
+ * how fast it's moving and how fast the chip is turning. The push flips
+ * direction every half swing, because the mass changes direction, so the raw
+ * sense signal is a wobble; multiplying it by the drive's own direction (what
+ * a real gyro does, called demodulating) turns it into a steady number, and
+ * that number is the rotation rate.
+ *
+ * The physics comes from `coriolis`, `driveVelocity` and `recoverRate` in
+ * `src/lib/learn/gyro.mjs`, which `check:gyro` holds. The drawing is wildly
+ * out of scale and slowed down, and the caption says so: a real proof mass is
+ * a fraction of a millimetre across, shakes tens of thousands of times a
+ * second, and the sideways movement it measures is far smaller than a
+ * micrometre. The sideways deflection here is exaggerated to be visible; its
+ * shape and its sign are real.
+ *
+ * Motion: does not start under `prefers-reduced-motion`, stops off screen.
+ */
+import Figure from "./Figure.astro";
+import { MEMS, massOffset, memsTraces, springPath, tracePath, turnArc } from "../../lib/learn/gyro-draw.mjs";
+
+const W = 1000;
+const CX = MEMS.cx;
+const CY = MEMS.cy;
+// The first frame: a little after mid-swing at 300° a second, where the
+// sideways push is easy to see.
+const T0 = 0.35;
+const RATE0 = 300;
+const m0 = massOffset(T0, RATE0);
+const tr0 = memsTraces(T0, RATE0);
+const dir0 = Math.sign(m0.v) || 1;
+---
+
+<Figure
+    label="A MEMS gyro's proof mass being pushed sideways when the chip rotates"
+    caption="Drawn far out of scale and slowed right down. The real mass is a fraction of a millimetre across, shakes tens of thousands of times a second, and moves sideways by far less than a micrometre. The sideways push here is exaggerated so you can see it; which way it goes, and when, is real."
+>
+    <gyro-mems class="block">
+        <div class="-mx-5 px-5 overflow-x-auto">
+            <svg viewBox={`0 0 ${W} 400`} class="w-full min-w-[620px] h-auto" role="img" aria-label="A spring mounted mass shaking left and right inside a chip, deflecting up or down when the chip rotates, beside two traces of the sense signal.">
+                {/* The chip. It stays still in the drawing so the mass is easy
+                    to follow; the arc around it shows which way and how fast
+                    it's being turned. */}
+                <defs>
+                    <marker id="gm-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+                        <path d="M0 0 L10 5 L0 10z" fill="var(--color-bone)" />
+                    </marker>
+                </defs>
+                <g data-el="chip">
+                    <rect x={CX - 150} y={CY - 150} width="300" height="300" rx="14" fill="var(--color-ink-900)" stroke="var(--color-ink-600)" stroke-width="3" />
+                    {/* Sense electrodes above and below. */}
+                    <rect x={CX - 70} y={CY - 128} width="140" height="14" rx="3" fill="var(--color-signal-500)" opacity="0.7" />
+                    <rect x={CX - 70} y={CY + 114} width="140" height="14" rx="3" fill="var(--color-signal-500)" opacity="0.7" />
+                    {/* Drive combs left and right. */}
+                    <rect x={CX - 138} y={CY - 40} width="14" height="80" rx="3" fill="var(--color-rust-600)" />
+                    <rect x={CX + 124} y={CY - 40} width="14" height="80" rx="3" fill="var(--color-rust-600)" />
+                    {/* Springs, redrawn each frame to follow the mass. */}
+                    <path data-el="springs" d={springPath(CX + m0.x, CY + m0.y)} fill="none" stroke="var(--color-ink-400)" stroke-width="2.5" stroke-linejoin="round" />
+                    {/* The proof mass. */}
+                    <g data-el="mass" transform={`translate(${m0.x} ${m0.y})`}>
+                        <rect x={CX - 45} y={CY - 45} width="90" height="90" rx="6" fill="var(--color-bone)" />
+                        <path data-el="arrow" d={`M${CX - 22 * dir0} ${CY} L${CX + 22 * dir0} ${CY} M${CX + 22 * dir0} ${CY} l${-12 * dir0} -10 M${CX + 22 * dir0} ${CY} l${-12 * dir0} 10`} stroke="var(--color-ink-950)" stroke-width="5" stroke-linecap="round" fill="none" />
+                    </g>
+                </g>
+                <path data-el="turn" d={turnArc(RATE0)} fill="none" stroke="var(--color-bone)" stroke-width="4" stroke-linecap="round" marker-end="url(#gm-arrow)" />
+                <text x={CX} y="392" text-anchor="middle" font-size="18" fill="var(--color-ink-400)">The chip, seen from above</text>
+
+                {/* Traces. */}
+                <g transform="translate(470 30)">
+                    <text x="0" y="0" font-size="17" font-weight="700" class="font-display" fill="var(--color-signal-300)">Sideways push</text>
+                    <line x1="0" x2="500" y1="80" y2="80" stroke="var(--color-ink-700)" stroke-dasharray="4 6" />
+                    <path data-el="raw" d={tracePath(tr0.raw, 80, 60)} fill="none" stroke="var(--color-signal-300)" stroke-width="3" />
+
+                    <text x="0" y="190" font-size="17" font-weight="700" class="font-display" fill="var(--color-rust-300)">After demodulating</text>
+                    <line x1="0" x2="500" y1="270" y2="270" stroke="var(--color-ink-700)" stroke-dasharray="4 6" />
+                    <path data-el="demod" d={tracePath(tr0.demod, 270, 60)} fill="none" stroke="var(--color-rust-400)" stroke-width="3" />
+                </g>
+            </svg>
+        </div>
+
+        <label class="mt-5 block">
+            <span class="osd text-ink-400">Rotate the chip</span>
+            <input data-el="rate" type="range" min="-670" max="670" step="10" value="300" class="mt-2 block w-full accent-rust-500" />
+        </label>
+        <p class="mt-4 text-lg text-ink-200 min-h-14" data-el="story" aria-live="polite">
+            Turning at 300° a second. The mass gets pushed one way as it swings right and the other way as it swings left, and lining that up with the swing gives back 300° a second.
+        </p>
+        <div class="mt-3">
+            <button type="button" data-el="play" class="osd uppercase rounded-lg px-4 py-2 bg-ink-800 text-bone hover:bg-ink-700">Pause</button>
+        </div>
+    </gyro-mems>
+</Figure>
+
+<script>
+    import { MEMS, massOffset, springPath, tracePath, turnArc } from "../../lib/learn/gyro-draw.mjs";
+    import { recoverRate } from "../../lib/learn/gyro.mjs";
+
+    const { cx: CX, cy: CY, maxRate: MAX_RATE } = MEMS;
+
+    class GyroMemsFigure extends HTMLElement {
+        t = 0;
+        playing = false;
+        visible = false;
+        raf = 0;
+        last = 0;
+        raw: number[] = [];
+        demod: number[] = [];
+
+        connectedCallback() {
+            const $ = (k: string) => this.querySelector(`[data-el="${k}"]`) as SVGElement & HTMLElement;
+            const rate = $("rate") as unknown as HTMLInputElement;
+
+            const draw = () => {
+                const r = Number(rate.value);
+                const { x, y, v } = massOffset(this.t, r);
+                const mx = CX + x;
+                const my = CY + y;
+                $("mass").setAttribute("transform", `translate(${x} ${y})`);
+                $("springs").setAttribute("d", springPath(mx, my));
+                $("turn").setAttribute("d", turnArc(r));
+                // An arrow on the mass showing which way it's moving.
+                const dir = Math.sign(v) || 1;
+                $("arrow").setAttribute("d", `M${CX - 22 * dir} ${CY} L${CX + 22 * dir} ${CY} M${CX + 22 * dir} ${CY} l${-12 * dir} -10 M${CX + 22 * dir} ${CY} l${-12 * dir} 10`);
+
+                $("raw").setAttribute("d", tracePath(this.raw, 80, 60));
+                $("demod").setAttribute("d", tracePath(this.demod, 270, 60));
+            };
+
+            const sample = () => {
+                const r = Number(rate.value);
+                const { v, a } = massOffset(this.t, r);
+                this.raw.push(-massOffset(this.t, r).y / MEMS.maxDeflect);
+                // Demodulate: multiply by the drive's direction, then the
+                // average over a swing is the rate. Shown smoothed so it reads
+                // as the steady number a gyro reports.
+                const recovered = recoverRate(a, v);
+                const prev = this.demod.length ? this.demod[this.demod.length - 1] : r / MAX_RATE;
+                const target = recovered === null ? prev : recovered / MAX_RATE;
+                this.demod.push(prev + (target - prev) * 0.25);
+                const keep = MEMS.samples;
+                if (this.raw.length > keep) this.raw.shift();
+                if (this.demod.length > keep) this.demod.shift();
+            };
+
+            const story = () => {
+                const r = Number(rate.value);
+                if (r === 0) {
+                    return "Not turning. The mass shakes straight back and forth, nothing pushes it sideways, and the gyro reads zero.";
+                }
+                const dir = r > 0 ? "one way" : "the other way";
+                return `Turning ${Math.abs(r)}° a second${r < 0 ? " the other way" : ""}. The mass gets pushed ${dir} as it swings right and back the opposite way as it swings left. Line that up with the swing and you get back ${Math.abs(r)}° a second.`;
+            };
+
+            // Fill the traces with a steady state so the first frame reads.
+            const prime = () => {
+                this.raw = [];
+                this.demod = [];
+                const steps = MEMS.samples;
+                const dt = MEMS.traceSeconds / steps;
+                const t0 = this.t;
+                for (let i = 0; i < steps; i++) {
+                    this.t = t0 - MEMS.traceSeconds + i * dt;
+                    sample();
+                }
+                this.t = t0;
+            };
+
+            const frame = (now: number) => {
+                const dt = Math.min(0.05, (now - (this.last || now)) / 1000);
+                this.last = now;
+                this.t += dt;
+                sample();
+                draw();
+                this.raf = requestAnimationFrame(frame);
+            };
+            const start = () => {
+                cancelAnimationFrame(this.raf);
+                this.last = 0;
+                if (this.playing && this.visible) this.raf = requestAnimationFrame(frame);
+            };
+            const setPlaying = (on: boolean) => {
+                this.playing = on;
+                $("play").textContent = on ? "Pause" : "Play";
+                start();
+            };
+
+            rate.addEventListener("input", () => {
+                $("story").textContent = story();
+                $("turn").setAttribute("d", turnArc(Number(rate.value)));
+                if (!this.playing) {
+                    prime();
+                    draw();
+                }
+            });
+            $("play").addEventListener("click", () => setPlaying(!this.playing));
+            new IntersectionObserver(([entry]) => {
+                this.visible = entry.isIntersecting;
+                start();
+            }).observe(this);
+
+            this.t = 0.35; // a little after mid-swing, where the push is visible
+            prime();
+            draw();
+            $("story").textContent = story();
+            setPlaying(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+        }
+
+        disconnectedCallback() {
+            cancelAnimationFrame(this.raf);
+        }
+    }
+
+    customElements.define("gyro-mems", GyroMemsFigure);
+</script>

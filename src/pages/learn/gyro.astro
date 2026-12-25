@@ -1,0 +1,299 @@
+---
+import Layout from "../../components/Layout.astro";
+import GyroMems from "../../components/learn/GyroMems.astro";
+import SetpointChase from "../../components/learn/SetpointChase.astro";
+import { learnArticles } from "../../data/learn";
+
+/**
+ * How It Works, part 3: the gyro and the setpoint.
+ *
+ * Picks up where /learn/dshot stops. Parts 1 and 2 explain what the ESC does
+ * with a number and how the number gets there; this one explains the two
+ * things the flight controller compares to work the number out: what the
+ * quad is doing (the gyro) and what the pilot asked for (the setpoint). It
+ * ends on the gap between them and the question of how hard to push against
+ * it, which is PID and the next part. It does not link forward to a page that
+ * doesn't exist yet.
+ *
+ * First principles, same as the others: the gyro is explained from the
+ * Coriolis effect on a shaking mass, and the setpoint from the stick in your
+ * hand, before either is a setting. Voice notes for /learn are in CLAUDE.md.
+ *
+ * Every number in a figure is `src/lib/learn/gyro.mjs`, tested by
+ * `scripts/check-gyro.mjs`. The rates numbers in the prose (70, 670, half
+ * stick at 185) are Betaflight's defaults and are held there.
+ */
+
+const article = learnArticles.find((a) => a.slug === "gyro")!;
+const prev = learnArticles.find((a) => a.slug === "dshot")!;
+const first = learnArticles.find((a) => a.slug === "esc")!;
+const description = article.summary;
+
+const prose = "mt-6 space-y-5 text-lg text-ink-700 dark:text-ink-300";
+const h2 = "text-3xl md:text-4xl font-bold text-ink-900 dark:text-ink-100";
+const link =
+    "font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4";
+
+const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    headline: "The gyro and the setpoint: what a quad feels, and what you asked for",
+    description,
+    author: { "@type": "Organization", name: "Prop Culture Flight Club" },
+};
+---
+
+<Layout title="The Gyro And The Setpoint" description={description} image="/poster.jpg">
+    <script
+        type="application/ld+json"
+        slot="structured-data"
+        set:html={JSON.stringify(structuredData)}
+    />
+
+    <section class="bg-ink-900 text-white">
+        <div class="max-w-4xl mx-auto px-6 py-20">
+            <p class="kicker text-rust-400">
+                <a href="/learn" class="hover:text-rust-300">How It Works</a>
+            </p>
+            <h1 class="mt-2 text-4xl md:text-5xl xl:text-6xl font-bold leading-tight">
+                The Gyro And The Setpoint
+            </h1>
+            <p class="mt-3 text-2xl md:text-3xl font-display font-semibold text-bone">
+                What the quad feels, and what you asked for
+            </p>
+            <p class="mt-6 text-lg text-ink-300">
+                On every loop, thousands of times a second, the flight
+                controller compares two numbers. One is how fast the quad is
+                actually rotating. The other is how fast the pilot has asked
+                it to rotate. Everything it sends to the motors is derived
+                from the difference between them.
+            </p>
+        </div>
+    </section>
+
+    {/* --- Recap ------------------------------------------------------------ */}
+    <section class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20">
+        <div class="max-w-3xl mx-auto px-6">
+            <h2 class={h2}>Where Part 2 Left Off</h2>
+            <div class={prose}>
+                <p>
+                    <a href={`/learn/${first.slug}`} class={link}>Part
+                    1</a>{" "}turned a battery into a spinning motor, with a
+                    single value, the duty cycle, setting how hard it
+                    pulls.{" "}<a href={`/learn/${prev.slug}`} class={link}>Part
+                    2</a>{" "}carried that value from the flight controller to
+                    each ESC intact. Neither explained where the value comes
+                    from.
+                </p>
+                <p>
+                    It comes from a comparison. The flight controller knows
+                    what the quad is doing because the gyro reports it, and it
+                    knows what the pilot wants because the sticks report that.
+                    This part covers those two measurements: how each one is
+                    made, and what they mean together.
+                </p>
+            </div>
+
+            <h2 class:list={[h2, "mt-16"]}>Rotation, Not Position</h2>
+            <div class={prose}>
+                <p>
+                    In acro mode, which is how nearly all freestyle and racing
+                    is flown, the sticks do not request an angle. They request
+                    a rotation rate. With the roll stick held halfway, the
+                    quad keeps rolling for as long as the stick stays there.
+                    When the stick returns to centre, the rotation stops and
+                    the quad holds whatever angle it reached, which may well
+                    be inverted.
+                </p>
+                <p>
+                    For that reason, what the flight controller needs to
+                    measure is how fast it is turning, not which way up it is.
+                    Self levelling modes do need to know which way is down,
+                    and they rely on the accelerometer for that. Acro does
+                    not, and it is simpler and more direct as a result: the
+                    stick sets a rate, the gyro reports a rate, and the two
+                    can be compared immediately.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    {/* --- The gyro ---------------------------------------------------------- */}
+    <section class="bg-white dark:bg-ink-900 py-20">
+        <div class="max-w-3xl mx-auto px-6">
+            <h2 class={h2}>Feeling Rotation With A Shaking Mass</h2>
+            <div class={prose}>
+                <p>
+                    Consider someone walking straight outward from the centre
+                    of a spinning merry-go-round. They feel pushed to the
+                    side, although nothing is touching them. The platform is
+                    turning beneath them as they cross it, and holding a
+                    straight line over rotating ground requires a sideways
+                    force. The faster they walk, or the faster the platform
+                    turns, the stronger that force. This is the Coriolis
+                    effect, and it is the principle a gyro is built on.
+                </p>
+                <p>
+                    The gyro on a flight controller is a chip a few
+                    millimetres across. Inside it is a very small mass
+                    suspended on springs etched from silicon, and the chip
+                    keeps that mass vibrating back and forth continuously.
+                    When the chip rotates, the moving mass is pushed sideways
+                    in the same way as the person on the merry-go-round, and
+                    electrodes on either side measure how far it moves.
+                </p>
+            </div>
+        </div>
+        <div class="max-w-5xl mx-auto px-6">
+            <GyroMems />
+        </div>
+        <div class="max-w-3xl mx-auto px-6">
+            <div class={prose}>
+                <p>
+                    The top trace in the figure shows that sideways movement.
+                    It reverses every half swing, because the mass reverses
+                    direction, so on its own the signal averages to zero. The
+                    gyro knows which way it is driving the mass at every
+                    instant, so it reverses the signal in step with the swing.
+                    That process, called demodulation, turns the oscillation
+                    into the steady line beneath it, and that line is the
+                    rotation rate. A faster rotation moves it further from
+                    zero, and rotation in the opposite direction moves it to
+                    the other side.
+                </p>
+                <p>
+                    A real gyro has a structure like this for each of the
+                    three axes, roll, pitch and yaw, and reports all three to
+                    the flight controller thousands of times a second. It
+                    measures rate and nothing else. Deriving an angle would
+                    mean summing every reading since takeoff, and the small
+                    errors in each reading would accumulate along with it.
+                    That is why a gyro alone drifts over time when used to
+                    estimate orientation, and why acro mode does not depend on
+                    orientation at all.
+                </p>
+            </div>
+
+            <h2 class:list={[h2, "mt-16"]}>What A Gyro Can't Tell Apart</h2>
+            <div class={prose}>
+                <p>
+                    The gyro responds to every rotation of the board,
+                    including the ones the pilot did not command. Four motors
+                    turning hundreds of times a second, props that are not
+                    perfectly balanced, and arms that flex all reach the gyro
+                    as small, rapid rotations on top of the real movement. To
+                    the sensor, vibration and flight are the same kind of
+                    signal at different frequencies.
+                </p>
+                <p>
+                    That is the noise the RPM filter from{" "}<a
+                    href={`/learn/${prev.slug}`} class={link}>part 2</a>{" "}is
+                    designed to remove. With each motor's actual speed
+                    arriving on every loop, the flight controller knows
+                    exactly which frequencies come from the motors and can
+                    remove them from the gyro signal before any comparison is
+                    made. It is also part of why a stiff frame and a
+                    soft-mounted stack fly noticeably better.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    {/* --- Setpoint ---------------------------------------------------------- */}
+    <section class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20">
+        <div class="max-w-3xl mx-auto px-6">
+            <h2 class={h2}>From Thumb To Setpoint</h2>
+            <div class={prose}>
+                <p>
+                    The second measurement starts at the pilot's hands. The
+                    radio reads the position of each gimbal, the link sends
+                    those positions to the receiver hundreds of times a
+                    second, and the receiver passes them to the flight
+                    controller as a value for each stick, ranging from full
+                    deflection one way to full deflection the other.
+                </p>
+                <p>
+                    A stick position is not yet a rotation rate. The rates
+                    curve converts it into one. Betaflight's curve takes the
+                    stick position and returns degrees per second, and that
+                    result is the setpoint: the rotation the flight controller
+                    is now trying to produce. With the default settings, half
+                    stick requests 185 degrees a second and full stick
+                    requests 670.
+                </p>
+            </div>
+        </div>
+        <div class="max-w-5xl mx-auto px-6">
+            <SetpointChase />
+        </div>
+        <div class="max-w-3xl mx-auto px-6">
+            <div class={prose}>
+                <p>
+                    The three settings under the curve are the ones pilots
+                    spend the most time adjusting. Center sensitivity sets the
+                    slope through the middle of the stick's travel, where
+                    small corrections happen, so a lower value makes those
+                    corrections gentler. Max rate sets where the curve ends at
+                    full deflection, which determines how fast a flip or roll
+                    can be. Expo shapes the curve between the two, keeping
+                    more of the stick's travel gentle before it rises. None of
+                    these settings change what the quad is capable of. They
+                    change what a given stick movement asks for.
+                </p>
+            </div>
+
+            <h2 class:list={[h2, "mt-16"]}>The Gap</h2>
+            <div class={prose}>
+                <p>
+                    The Flick button in the figure moves the stick to full
+                    deflection briefly and back. The setpoint changes the
+                    instant the stick moves. The gyro reading cannot change as
+                    quickly, because the quad has mass, the props need time to
+                    speed up, and the air has to be moved, so the actual
+                    rotation follows a moment later. The shaded area between
+                    the two lines is the error, setpoint minus gyro, and the
+                    flight controller recalculates it on every loop for roll,
+                    pitch and yaw.
+                </p>
+                <p>
+                    Every command the flight controller sends to the motors is
+                    a response to that error. A gust that tips the quad
+                    produces error, because the gyro reading changed while the
+                    setpoint did not. A stick input produces error, because
+                    the setpoint changed before the gyro reading could follow.
+                    The flight controller does not need to know which of the
+                    two occurred. It only needs to act on the difference.
+                </p>
+                <p>
+                    How strongly it should act is the next question. Too
+                    little correction and the quad feels loose and drifts off
+                    its line. Too much and it overshoots, corrects back past
+                    the target, and oscillates. Finding the right balance is
+                    the job of the PID controller, which is the subject of the
+                    next part.
+                </p>
+            </div>
+
+            <div class="mt-16 rounded-2xl bg-white dark:bg-ink-900 ring-1 ring-ink-200 dark:ring-ink-800 p-6">
+                <p class="kicker text-rust-600 dark:text-rust-400">Keep going</p>
+                <ul class="mt-4 space-y-3 text-lg text-ink-700 dark:text-ink-300">
+                    <li>
+                        <a href={`/learn/${prev.slug}`} class={link}>Part 2: DShot</a>, and the RPM filter that cleans the gyro
+                    </li>
+                    <li>
+                        <a href="/learn" class={link}>The whole How It Works series</a>, and the quad you can take apart
+                    </li>
+                    <li>
+                        <a href="/glossary" class={link}>The glossary</a>, for
+                        FC, rates, PID and the rest of the words on this page
+                    </li>
+                    <li>
+                        Setpoint and gyro from your own flight are both in a
+                        blackbox log, and we can go through one with you.{" "}
+                        <a href="/join" class={link}>Come by the bench</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </section>
+</Layout>

@@ -1,0 +1,295 @@
+---
+/**
+ * Figure one on /learn/dshot: build a frame and watch it go down the wire.
+ *
+ * Drag the throttle and the sixteen bits, the checksum working and the trace
+ * all follow, because they are all the same number. The arithmetic is
+ * `src/lib/learn/dshot.mjs` and nothing here does its own, so what the figure
+ * draws is what `check:dshot` has tested.
+ *
+ * The first frame is rendered on the server from the same functions, so with
+ * no JavaScript the figure is still a correct, static diagram of 50% throttle.
+ *
+ * Motion: the cursor stepping through the bits is the only thing that moves.
+ * It does not start on its own under `prefers-reduced-motion`, and it stops
+ * when the figure scrolls out of view so a phone is not drawing a trace
+ * nobody is looking at.
+ */
+import Figure from "./Figure.astro";
+import {
+    bits,
+    checksum,
+    frame,
+    nibbles,
+    throttleToValue,
+} from "../../lib/learn/dshot.mjs";
+import { nibble, tracePath } from "../../lib/learn/trace.mjs";
+
+const startValue = throttleToValue(0.5);
+const startBits = bits(frame(startValue));
+const startTrace = tracePath(startBits);
+const [s0, s1, s2] = nibbles(startValue).map(nibble);
+const startCrc = nibble(checksum(startValue));
+const fieldOf = (i: number) => (i < 11 ? "throttle" : i === 11 ? "telemetry" : "crc");
+---
+
+<Figure
+    label="One DShot frame"
+    caption="As the throttle changes, every bit of the frame updates with it. Eleven bits carry the value, one requests telemetry, and the last four are a checksum calculated from the other twelve."
+>
+    <dshot-frame class="block">
+        <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <label class="block grow min-w-56">
+                <span class="osd text-ink-400">Throttle</span>
+                <input
+                    data-el="throttle"
+                    type="range"
+                    min="0"
+                    max="1000"
+                    value="500"
+                    class="mt-2 block w-full accent-rust-500"
+                    aria-describedby="dshot-frame-value"
+                />
+            </label>
+            <p id="dshot-frame-value" class="osd text-bone" aria-live="polite">
+                <span data-el="pct">50.0%</span> throttle is value <span data-el="value">{startValue}</span>
+            </p>
+        </div>
+
+        <div class="mt-4 flex flex-wrap gap-x-6 gap-y-3 items-center">
+            <div class="flex rounded-lg ring-1 ring-ink-700 overflow-hidden" role="group" aria-label="DShot speed">
+                {
+                    [150, 300, 600].map((s) => (
+                        <button
+                            type="button"
+                            data-speed={s}
+                            aria-pressed={s === 600 ? "true" : "false"}
+                            class="osd uppercase px-3 py-2 text-ink-300 aria-pressed:bg-rust-600 aria-pressed:text-white hover:bg-ink-800 aria-pressed:hover:bg-rust-600"
+                        >
+                            DShot{s}
+                        </button>
+                    ))
+                }
+            </div>
+            <label class="osd text-ink-300 flex items-center gap-2 cursor-pointer">
+                <input data-el="telemetry" type="checkbox" class="accent-rust-500 size-4" />
+                <span class="uppercase">Telemetry bit</span>
+            </label>
+            <label class="osd text-ink-300 flex items-center gap-2 cursor-pointer">
+                <input data-el="bidir" type="checkbox" class="accent-rust-500 size-4" />
+                <span class="uppercase">Bidirectional</span>
+            </label>
+        </div>
+
+        {/* The sixteen bits, in the order they leave the flight controller. */}
+        <div class="mt-6 grid grid-cols-16 gap-0.5 sm:gap-1" data-el="cells">
+            {
+                startBits.map((b, i) => (
+                    <span
+                        data-cell={i}
+                        data-field={fieldOf(i)}
+                        class="cell font-mono text-sm sm:text-lg font-semibold text-center rounded-md py-1.5 sm:py-2 bg-ink-900 ring-1 ring-inset transition-shadow"
+                    >
+                        {b}
+                    </span>
+                ))
+            }
+        </div>
+        <div class="mt-1 grid grid-cols-16 gap-0.5 sm:gap-1 osd text-[0.6rem] sm:text-[0.6875rem]" aria-hidden="true">
+            <span class="col-span-11 text-rust-400 border-t-2 border-rust-500 pt-1">Throttle</span>
+            <span class="col-span-1 text-bone border-t-2 border-bone pt-1 text-center">T</span>
+            <span class="col-span-4 text-signal-300 border-t-2 border-signal-400 pt-1">CRC</span>
+        </div>
+
+        {/* The trace. viewBox units: 100 per bit, 40 of idle line either side. */}
+        <svg
+            class="mt-6 w-full h-auto"
+            viewBox="0 0 1680 150"
+            role="img"
+            aria-label="Oscilloscope trace of the frame: a long high pulse for each one, a short one for each zero."
+        >
+            <g stroke="var(--color-ink-800)" stroke-width="1">
+                {Array.from({ length: 17 }, (_, i) => (
+                    <line x1={40 + i * 100} x2={40 + i * 100} y1="10" y2="120" />
+                ))}
+            </g>
+            <rect data-el="cursor" x="40" y="10" width="100" height="110" fill="var(--color-rust-500)" opacity="0" />
+            <path
+                data-el="trace"
+                d={startTrace}
+                fill="none"
+                stroke="var(--color-rust-400)"
+                stroke-width="4"
+                stroke-linejoin="round"
+                vector-effect="non-scaling-stroke"
+            />
+            <text x="40" y="145" class="osd" fill="var(--color-ink-400)" font-size="28" style="text-transform:none" data-el="tlabel">0 µs</text>
+            <text x="1640" y="145" class="osd" fill="var(--color-ink-400)" font-size="28" text-anchor="end" style="text-transform:none" data-el="tend">26.7 µs</text>
+        </svg>
+
+        <div class="mt-4 flex flex-wrap items-start justify-between gap-6">
+            <dl class="osd text-ink-300 space-y-1.5">
+                <div><dt class="inline text-ink-500">Bit period </dt><dd class="inline text-bone normal-case" data-el="bit">1.67 µs</dd></div>
+                <div><dt class="inline text-ink-500">A one is high for </dt><dd class="inline text-bone normal-case" data-el="one">1.25 µs</dd></div>
+                <div><dt class="inline text-ink-500">A zero is high for </dt><dd class="inline text-bone normal-case" data-el="zero">0.63 µs</dd></div>
+                <div><dt class="inline text-ink-500">Whole frame </dt><dd class="inline text-bone normal-case" data-el="frame">26.7 µs</dd></div>
+            </dl>
+
+            {/* The checksum, shown being worked rather than asserted. */}
+            <div class="font-mono text-sm leading-relaxed [&>p]:whitespace-pre" aria-label="Checksum working">
+                <p class="osd text-ink-500 mb-1">Checksum</p>
+                <p><span class="text-ink-500">   </span><span data-el="n0" class="text-ink-200">{s0}</span></p>
+                <p><span class="text-ink-500">xor </span><span data-el="n1" class="text-ink-200">{s1}</span></p>
+                <p><span class="text-ink-500">xor </span><span data-el="n2" class="text-ink-200">{s2}</span></p>
+                <p class="border-t border-ink-700 mt-1 pt-1"><span class="text-ink-500">  = </span><span data-el="xor" class="text-signal-300">{startCrc}</span></p>
+                <p data-el="invrow" hidden><span class="text-ink-500">not </span><span data-el="inv" class="text-signal-300"></span></p>
+            </div>
+        </div>
+
+        <div class="mt-5">
+            <button
+                type="button"
+                data-el="play"
+                class="osd uppercase rounded-lg px-4 py-2 bg-ink-800 text-bone hover:bg-ink-700"
+            >
+                Pause
+            </button>
+        </div>
+    </dshot-frame>
+</Figure>
+
+<style>
+    .cell[data-field="throttle"] {
+        color: var(--color-rust-300);
+        --tw-ring-color: var(--color-rust-800);
+    }
+    .cell[data-field="telemetry"] {
+        color: var(--color-bone);
+        --tw-ring-color: var(--color-ink-600);
+    }
+    .cell[data-field="crc"] {
+        color: var(--color-signal-300);
+        --tw-ring-color: var(--color-signal-800);
+    }
+    .cell.is-sending {
+        box-shadow: 0 0 0 2px var(--color-rust-400);
+        background: var(--color-rust-950);
+    }
+</style>
+
+<script>
+    import {
+        bitMicros,
+        bits,
+        checksum,
+        frame,
+        frameMicros,
+        nibbles,
+        throttleToValue,
+        DUTY_ONE,
+        DUTY_ZERO,
+    } from "../../lib/learn/dshot.mjs";
+    import { micros as fmt, nibble as bin, tracePath } from "../../lib/learn/trace.mjs";
+
+    const BIT_W = 100;
+    const LEAD = 40;
+    const STEP_MS = 320;
+
+    class DShotFrameFigure extends HTMLElement {
+        speed = 600;
+        cursor = -1;
+        playing = false;
+        timer: number | undefined;
+        visible = false;
+
+        connectedCallback() {
+            const $ = (k: string) => this.querySelector(`[data-el="${k}"]`) as HTMLElement;
+            const throttle = $("throttle") as HTMLInputElement;
+            const telemetry = $("telemetry") as HTMLInputElement;
+            const bidir = $("bidir") as HTMLInputElement;
+            const cells = [...this.querySelectorAll<HTMLElement>("[data-cell]")];
+            const speedButtons = [...this.querySelectorAll<HTMLButtonElement>("[data-speed]")];
+            const play = $("play");
+            const cursor = $("cursor");
+
+            const render = () => {
+                const fraction = Number(throttle.value) / 1000;
+                const value = throttleToValue(fraction);
+                const t = telemetry.checked;
+                const inv = bidir.checked;
+                const b = bits(frame(value, t, inv));
+                cells.forEach((c, i) => (c.textContent = String(b[i])));
+                $("pct").textContent = `${(fraction * 100).toFixed(1)}%`;
+                $("value").textContent = String(value);
+                $("trace").setAttribute("d", tracePath(b, { inverted: inv }));
+
+                const [n0, n1, n2] = nibbles(value, t);
+                $("n0").textContent = bin(n0);
+                $("n1").textContent = bin(n1);
+                $("n2").textContent = bin(n2);
+                $("xor").textContent = bin(checksum(value, t, false));
+                $("invrow").hidden = !inv;
+                $("inv").textContent = bin(checksum(value, t, true));
+
+                const bit = bitMicros(this.speed);
+                $("bit").textContent = `${fmt(bit)} µs`;
+                $("one").textContent = `${fmt(bit * DUTY_ONE)} µs`;
+                $("zero").textContent = `${fmt(bit * DUTY_ZERO)} µs`;
+                $("frame").textContent = `${fmt(frameMicros(this.speed))} µs`;
+                $("tend").textContent = `${fmt(frameMicros(this.speed))} µs`;
+            };
+
+            const showCursor = () => {
+                cells.forEach((c, i) => c.classList.toggle("is-sending", i === this.cursor));
+                if (this.cursor < 0 || this.cursor > 15) {
+                    cursor.setAttribute("opacity", "0");
+                } else {
+                    cursor.setAttribute("x", String(LEAD + this.cursor * BIT_W));
+                    cursor.setAttribute("opacity", "0.18");
+                }
+            };
+
+            const tick = () => {
+                // 16 bits, then a beat of idle line before the next frame.
+                this.cursor = this.cursor >= 19 ? 0 : this.cursor + 1;
+                showCursor();
+                this.timer = window.setTimeout(tick, STEP_MS);
+            };
+
+            const setPlaying = (on: boolean) => {
+                this.playing = on;
+                play.textContent = on ? "Pause" : "Play";
+                window.clearTimeout(this.timer);
+                if (on && this.visible) tick();
+            };
+
+            throttle.addEventListener("input", render);
+            telemetry.addEventListener("change", render);
+            bidir.addEventListener("change", render);
+            speedButtons.forEach((btn) =>
+                btn.addEventListener("click", () => {
+                    this.speed = Number(btn.dataset.speed);
+                    speedButtons.forEach((o) => o.setAttribute("aria-pressed", String(o === btn)));
+                    render();
+                }),
+            );
+            play.addEventListener("click", () => setPlaying(!this.playing));
+
+            new IntersectionObserver(([entry]) => {
+                this.visible = entry.isIntersecting;
+                window.clearTimeout(this.timer);
+                if (this.visible && this.playing) tick();
+            }).observe(this);
+
+            render();
+            const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            setPlaying(!reduce);
+        }
+
+        disconnectedCallback() {
+            window.clearTimeout(this.timer);
+        }
+    }
+
+    customElements.define("dshot-frame", DShotFrameFigure);
+</script>

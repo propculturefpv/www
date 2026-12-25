@@ -1,0 +1,152 @@
+---
+import "../../styles/global.css";
+import Layout from "../../components/Layout.astro";
+
+/**
+ * The tools index.
+ *
+ * This was a 301 to the band planner while the planner was the only tool
+ * here, and the comment on that redirect said as much. There are two open
+ * tools now, so a redirect would hide one of them: the nav points straight at
+ * the planner, and nothing at all pointed at the bind phrase script.
+ *
+ * Server rendered like every page under /tools so src/middleware.ts sees the
+ * visit, and on the open list in src/lib/tools-gate.mjs because it holds
+ * nothing. Clip Drop is listed even though it is gated, because "sign in to
+ * use it" is a more useful answer than a tool nobody knows exists; the gate
+ * is a membership decision, not a secret.
+ *
+ * Anyone who hit /tools before this page shipped may still have the permanent
+ * redirect cached and will keep landing on the planner. That is fine and it
+ * is why /tools/frequencies, the link people actually shared, is untouched.
+ *
+ * The Flightline list links out rather than copying the tools back. Test
+ * Bench, Fleet Check and Tune & Fly were built here and moved to Flightline
+ * (#129 took them off this site); linking keeps one copy of each. Fleet Check
+ * is listed twice on purpose, as the fleet diff and as OSD Layouts, because
+ * that is how Flightline itself lists it.
+ */
+export const prerender = false;
+
+const title = "Tools";
+const description =
+    "The small tools the club keeps on hand: a 5.8 GHz band planner, an ExpressLRS bind phrase script, the club boot logo for your quad, and the free Flightline tools for bench testing, OSD and tuning.";
+
+const flightline = "https://flightline.tools";
+
+const tools = [
+    {
+        href: "/tools/frequencies/",
+        name: "Band Planner",
+        blurb: "Every 5.8 GHz channel and which ones collide, then a planner that hands everybody at a flight day a channel nobody else is sitting on. Analog and digital together.",
+        note: "Open to everyone",
+    },
+    {
+        href: "/tools/bind-phrase/",
+        name: "Bind Phrase",
+        blurb: "A one file EdgeTX script that sets an ExpressLRS bind phrase from the radio, on the transmitter, the receiver or both. No cable, no reflash, no laptop at the field.",
+        note: "Open to everyone",
+    },
+    {
+        href: "/tools/boot-logo/",
+        name: "Boot Logo",
+        blurb: "Put the club badge on the screen your quad shows at power up, in place of the Betaflight bee. Plug the quad in and it writes it for you, or download the file and do it in Configurator.",
+        note: "Members only, so sign in first",
+    },
+    {
+        href: "/tools/drop/",
+        name: "Clip Drop",
+        blurb: "Hand your footage straight to the club without going through a chat app first. It goes to our own storage and you get a link back.",
+        note: "Members only, so sign in first",
+    },
+];
+
+const flightlineTools = [
+    {
+        href: `${flightline}/tools/fleet/`,
+        name: "OSD Layouts",
+        blurb: "One OSD layout across every quad you own, so voltage and timer sit in the same place in every pair of goggles. It knows an HDZero canvas from an analog one and catches an element drawn past the edge.",
+    },
+    {
+        href: `${flightline}/tools/fleet/`,
+        name: "Fleet Check",
+        blurb: "Drop in a Betaflight dump all and see where that craft differs from how you want it flying, with the CLI lines to put it back.",
+    },
+    {
+        href: `${flightline}/tools/bench/`,
+        name: "Test Bench",
+        blurb: "Props off, USB in. It spins each motor on its own and reads RPM, ESC temperature and dropped telemetry, so the motor that is dragging shows up on the bench.",
+    },
+    {
+        href: `${flightline}/tools/sim/`,
+        name: "Tune & Fly",
+        blurb: "Drag the PID sliders on a real Betaflight tune, read the step response, then fly it around a course on your own radio over USB.",
+    },
+];
+---
+
+<Layout title={title} description={description}>
+    <div class="max-w-3xl mx-auto px-6">
+        <div class="py-12 lg:py-16">
+            <p class="uppercase tracking-wide text-sm font-bold text-rust-600 dark:text-rust-400">
+                For the field
+            </p>
+            <h1 class="text-4xl lg:text-5xl font-bold text-ink-900 dark:text-ink-100 mt-2">
+                Tools
+            </h1>
+            <p class="mt-4 text-lg text-ink-600 dark:text-ink-300">
+                Small things that come up at the field, built because the
+                workaround was worse. Nothing here needs an install except the
+                one that runs on your radio.
+            </p>
+
+            <ul class="mt-10 space-y-6">
+                {
+                    tools.map((tool) => (
+                        <li class="rounded-2xl border border-ink-200 dark:border-ink-700 bg-white dark:bg-ink-900 p-6">
+                            <a
+                                href={tool.href}
+                                class="text-2xl font-bold text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                            >
+                                {tool.name}
+                            </a>
+                            <p class="mt-2 text-ink-600 dark:text-ink-300">{tool.blurb}</p>
+                            <p class="mt-3 text-sm uppercase tracking-wide font-bold text-ink-500 dark:text-ink-400">
+                                {tool.note}
+                            </p>
+                        </li>
+                    ))
+                }
+            </ul>
+
+            <h2 class="mt-16 text-2xl font-bold text-ink-900 dark:text-ink-100">
+                From Flightline
+            </h2>
+            <p class="mt-3 text-ink-600 dark:text-ink-300">
+                The bigger tools live on
+                <a href={flightline} class="font-semibold text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300">Flightline</a>,
+                our suite for looking after a fleet. These run in the browser
+                and are free, with no account.
+            </p>
+
+            <ul class="mt-6 space-y-6">
+                {
+                    flightlineTools.map((tool) => (
+                        <li class="rounded-2xl border border-ink-200 dark:border-ink-700 bg-white dark:bg-ink-900 p-6">
+                            <a
+                                href={tool.href}
+                                class="text-2xl font-bold text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                            >
+                                {tool.name}
+                            </a>
+                            <p class="mt-2 text-ink-600 dark:text-ink-300">{tool.blurb}</p>
+                            <p class="mt-3 text-sm uppercase tracking-wide font-bold text-ink-500 dark:text-ink-400">
+                                On flightline.tools, open to everyone
+                            </p>
+                        </li>
+                    ))
+                }
+            </ul>
+        </div>
+    </div>
+</Layout>

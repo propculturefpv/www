@@ -1,0 +1,317 @@
+@import "tailwindcss";
+
+/* Tailwind 4 defaults `dark:` to `prefers-color-scheme`, which ignores the
+   `.dark` class the theme toggle sets. Re-point the variant at the class so the
+   toggle actually drives the utilities. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * The identity comes off the patch.
+ *
+ * src/assets/logo.png is a vintage squadron badge and it has carried the real
+ * brand all along: a burnt orange ring, bone lettering, a near black field.
+ * The site used to be Tailwind's factory `sky` on `slate`, which is a cold
+ * blue nobody chose, so the logo sat on every page looking like a sticker from
+ * another company. These three values are sampled from the file itself:
+ *
+ *   rust  #B84018   the ring
+ *   bone  #E8E0D0   the lettering
+ *   ink   #151615   the field
+ *
+ * Everything below is a scale built around one of those anchors. Pick colours
+ * from here and the page cannot drift away from the badge.
+ */
+@theme {
+    /* --- rust: the primary. Anchored at 500, the ring on the patch. ------ */
+    --color-rust-50: #fdf4f0;
+    --color-rust-100: #fbe4da;
+    --color-rust-200: #f6c7b4;
+    --color-rust-300: #eda184;
+    --color-rust-400: #df7350;
+    --color-rust-500: #b84018;
+    --color-rust-600: #a13714;
+    --color-rust-700: #832c11;
+    --color-rust-800: #6b2511;
+    --color-rust-900: #581f11;
+    --color-rust-950: #300f07;
+
+    /* --- ink: warm neutrals. Anchored at 950, the field on the patch. ----
+       Warm on purpose. Tailwind's `slate` is blue-tinted and fights the rust;
+       these are the same greys with the temperature of the bone in them, so a
+       page of body copy sits under the badge instead of beside it. */
+    --color-ink-50: #f8f6f2;
+    --color-ink-100: #efebe3;
+    --color-ink-200: #ded8cc;
+    --color-ink-300: #c4bcab;
+    --color-ink-400: #9d9484;
+    --color-ink-500: #7c7365;
+    --color-ink-600: #615a4f;
+    --color-ink-700: #4a443c;
+    --color-ink-800: #322e29;
+    --color-ink-900: #1f1d1a;
+    --color-ink-950: #151615;
+
+    /* --- bone: the lettering. One value, used as a surface and as text. --- */
+    --color-bone: #e8e0d0;
+
+    /* --- danger: errors and destructive buttons. ------------------------
+       A cooler, more saturated crimson than the rust, because "delete this
+       craft" and "come fly with us" must not be the same colour. The gap is
+       carried by saturation as much as hue, so the two never read alike even
+       though both are warm. */
+    --color-danger-50: #fef2f2;
+    --color-danger-100: #fde3e3;
+    --color-danger-200: #fbcaca;
+    --color-danger-300: #f5a3a3;
+    --color-danger-400: #ec6a6a;
+    --color-danger-500: #dc3a3a;
+    --color-danger-600: #c1121f;
+    --color-danger-700: #a00d1a;
+    --color-danger-800: #850f1a;
+    --color-danger-900: #6f1119;
+    --color-danger-950: #3d060b;
+
+    /* --- signal: the 250 gram warning on /new-to-fpv, and nothing else. ---
+       Gold rather than orange so the callout cannot be mistaken for a link or
+       a call to action. CLAUDE.md is explicit that this block is a warning and
+       not a "buy this later" item; the colour is half of how it says so. */
+    --color-signal-50: #fdf8ec;
+    --color-signal-100: #faefcf;
+    --color-signal-200: #f4dc9b;
+    --color-signal-300: #ebc25f;
+    --color-signal-400: #dfa62e;
+    --color-signal-500: #c98a1b;
+    --color-signal-600: #ac6e14;
+    --color-signal-700: #8a5414;
+    --color-signal-800: #714416;
+    --color-signal-900: #5f3916;
+    --color-signal-950: #371d07;
+
+    /* --- success: confirmations. Rare, and deliberately quiet. ----------- */
+    --color-success-400: #6fbf7f;
+    --color-success-600: #3f8f4f;
+    --color-success-700: #2f7340;
+
+    /* --- type ------------------------------------------------------------
+       Space Grotesk for anything that announces something: an aerospace
+       grotesque with squared-off terminals that picks up the geometry of the
+       badge. Source Sans 3 for reading, which is the humanist face the old
+       dead `font-humanist` class was reaching for and never had. JetBrains
+       Mono for the tools, where frequency tables and Betaflight dumps need
+       figures that line up in a column. */
+    --font-display: var(--font-space-grotesk);
+    --font-sans: var(--font-source-sans);
+    --font-mono: var(--font-jetbrains-mono);
+}
+
+/* Keep native UI (form controls, scrollbars, caret) in step with the theme. */
+:root {
+    color-scheme: light;
+}
+
+:root.dark {
+    color-scheme: dark;
+}
+
+@layer base {
+    body {
+        font-family: var(--font-sans);
+        /* Source Sans 3 is a touch loose by default at reading sizes. */
+        font-feature-settings: "kern", "liga";
+    }
+
+    h1,
+    h2,
+    h3 {
+        font-family: var(--font-display);
+        /* Space Grotesk is drawn wide; display sizes want pulling in. The
+           badge's lettering is tight against its ring and the headings echo
+           that rather than floating. */
+        letter-spacing: -0.02em;
+    }
+
+    /* One focus ring for the whole site, in the brand colour, visible on both
+       the bone and the charcoal. Keyboard users get the same identity
+       everybody else does. */
+    :focus-visible {
+        outline: 2px solid var(--color-rust-500);
+        outline-offset: 2px;
+        border-radius: 2px;
+    }
+
+    .dark :focus-visible {
+        outline-color: var(--color-rust-400);
+    }
+
+    ::selection {
+        background-color: var(--color-rust-500);
+        color: #fff;
+    }
+}
+
+/*
+ * The kicker: the small tracked-out label above a heading.
+ *
+ * It was five utilities repeated at every section head and it is the single
+ * most "crew patch" thing on the page, so it gets a name. Typography only, no
+ * colour: several sections on this site are dark in both themes, so a kicker
+ * that picked its own colour from the theme would be rust-600 on charcoal in
+ * the hero. The caller says which rust it wants.
+ */
+/*
+ * OSD: the readout a pilot sees through the goggles.
+ *
+ * Betaflight draws its overlay in a fixed width font on a 53x20 character
+ * grid, which is why this is mono, uppercase and tracked out rather than
+ * merely small. The club already owns this grammar twice over: `src/lib/fleet/`
+ * parses the `osd_*_pos` encoding, and every member reads these glyphs on
+ * every flight. Used as page furniture it says "you are looking at a feed"
+ * faster than any amount of copy.
+ *
+ * Only ever put real values in it. An OSD that reads 4.2V on a page with no
+ * battery behind it is a prop, and a crew notices a prop immediately.
+ */
+@utility osd {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+    font-variant-numeric: tabular-nums;
+}
+
+/*
+ * The beacon pip: the small dot that blinks beside a Find The Signal readout.
+ *
+ * Here rather than in a component because two of them carry it, the corner
+ * readout in `SignalHunt.astro` and the chip in the footer, and an Astro
+ * scoped style reaches only the component that declared it. The alternative
+ * was the same four lines in both files and one of them going stale.
+ *
+ * Slow on purpose. It is a beeper on a downed quad in long grass, which is a
+ * sound you have to stop and listen for, not an alarm demanding the page.
+ * Off entirely under `prefers-reduced-motion`, like everything else the hunt
+ * animates.
+ */
+@utility signal-pip {
+    animation: signal-blink 2.4s ease-in-out infinite;
+}
+
+@keyframes signal-blink {
+    0%,
+    100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.25;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .signal-pip {
+        animation: none;
+    }
+}
+
+@utility kicker {
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+}
+
+/*
+ * Markdown the site rendered itself: a pilot's bio, and the prose on an event
+ * page.
+ *
+ * These rules exist because that HTML arrives from `renderMarkdown` rather
+ * than as elements with utility classes on them, so there is nowhere to hang a
+ * `class` attribute. The selector list is deliberately the same closed set of
+ * tags that renderer is allowed to emit: p, strong, em, code, a, ul, ol, li,
+ * blockquote, h3, h4. If a tag shows up here that is not in that list,
+ * something upstream is emitting markup it should not be.
+ *
+ * One class for both pages rather than one each, because the two were drifting
+ * before they existed: the event page styled `h2` and `h3` with a long string
+ * of arbitrary variants, and the renderer emits `h3` and `h4`, so a `##` on an
+ * event page would have come out unstyled and smaller than it used to be.
+ *
+ * Colours come from the theme rather than from the surrounding utilities, so
+ * the prose reads the same wherever it is put.
+ */
+.rendered-prose > * + * {
+    margin-top: 1rem;
+}
+
+.rendered-prose h3,
+.rendered-prose h4 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    color: var(--color-ink-900);
+}
+
+.rendered-prose h3 {
+    font-size: var(--text-xl);
+}
+
+.rendered-prose h4 {
+    font-size: var(--text-lg);
+}
+
+.rendered-prose strong {
+    font-weight: 700;
+    color: var(--color-ink-900);
+}
+
+.rendered-prose a {
+    color: var(--color-rust-600);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    overflow-wrap: anywhere;
+}
+
+.rendered-prose code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    background: var(--color-ink-100);
+    padding: 0.1em 0.35em;
+    border-radius: 0.25rem;
+}
+
+.rendered-prose ul,
+.rendered-prose ol {
+    padding-left: 1.5rem;
+}
+
+.rendered-prose ul {
+    list-style: disc;
+}
+
+.rendered-prose ol {
+    list-style: decimal;
+}
+
+.rendered-prose li + li {
+    margin-top: 0.25rem;
+}
+
+.rendered-prose blockquote {
+    border-left: 3px solid var(--color-rust-500);
+    padding-left: 1rem;
+    font-style: italic;
+}
+
+:root.dark .rendered-prose h3,
+:root.dark .rendered-prose h4,
+:root.dark .rendered-prose strong {
+    color: var(--color-ink-100);
+}
+
+:root.dark .rendered-prose a {
+    color: var(--color-rust-400);
+}
+
+:root.dark .rendered-prose code {
+    background: var(--color-ink-800);
+}

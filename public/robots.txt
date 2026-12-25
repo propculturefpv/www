@@ -1,0 +1,16 @@
+# Prop Culture Flight Club
+#
+# Everything here is open to crawl. The members-only pages and the admin
+# console are kept out of search by the `noindex` on the pages themselves and
+# out of the sitemap by the filter in astro.config.mjs, which is the right
+# place for it: a Disallow line is a public list of the addresses worth
+# looking at, so naming them here would do the opposite of what it looks like.
+#
+# One page on this site has nothing linking to it. A quad went down somewhere
+# in these pages and the beeper is still going, so if you have read this far
+# you are the sort of person who would go and look: /signal keeps the board.
+
+User-agent: *
+Allow: /
+
+Sitemap: https://propculturefpv.com/sitemap-index.xml

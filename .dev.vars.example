@@ -1,0 +1,44 @@
+# Local-only secrets for `npm run dev` / `npm run preview`.
+#
+# Copy this file to `.dev.vars` (already gitignored) and fill in real values.
+# `.dev.vars` is read by Wrangler's local runtime only; it is never deployed,
+# so production secrets still go through `wrangler secret put <NAME>`.
+
+# Signs and verifies the session cookie. Any long random string works locally;
+# if this is left unset, src/lib/auth/store.ts falls back to a hardcoded
+# dev-only value, so set a real one here to test session behaviour honestly.
+SESSION_SECRET=change-me-to-a-long-random-string
+
+# Discord OAuth app id, from the Discord developer portal's "OAuth2" page.
+DISCORD_CLIENT_ID=your-discord-application-id
+
+# Discord OAuth app secret, from the same page. Treat it like a password.
+DISCORD_CLIENT_SECRET=your-discord-application-secret
+
+# The Prop Culture Discord server's id (right click the server icon, "Copy
+# Server ID", with Developer Mode on). Sign-in checks membership in this guild.
+DISCORD_GUILD_ID=your-discord-server-id
+
+# --- Server-minted invites ---
+
+# A Discord BOT token (not the OAuth secret above), from the developer portal's
+# "Bot" page. The bot needs "Create Instant Invite" on the invite channel and
+# "Ban Members" + "Kick Members" on the guild. Used to mint single-use invites
+# and by the club's separate moderation bot. Treat like a password.
+DISCORD_BOT_TOKEN=your-discord-bot-token
+
+# The channel new members should be invited into. Right click the channel with
+# Developer Mode on, "Copy Channel ID".
+DISCORD_INVITE_CHANNEL_ID=your-invite-channel-id
+
+# Comma-separated member ids allowed to revoke issued invites AND to open the
+# admin console at /admin. Leave it unset and both fail closed: nobody can
+# revoke, and /admin answers 404 for everybody including you. That is the
+# intended reading of an unset allowlist, since the alternative (every signed-in
+# member is an admin) is what a failed secret deploy would otherwise mean.
+#
+# These are propculture member ids, not Discord ids, and no page shows you
+# yours (the console that does is the one you are trying to open). Look it up:
+#   wrangler d1 execute propculture-clips --remote \
+#     --command "SELECT id, handle FROM members"
+ADMIN_MEMBER_IDS=

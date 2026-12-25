@@ -1,0 +1,201 @@
+---
+/**
+ * The second figure on /learn/esc: flat DC in, three phases out.
+ *
+ * The battery row across the top never moves. Underneath, each motor wire
+ * over one electrical cycle: on the positive rail, on the negative rail, or
+ * floating, where the passing magnets drag it from one rail to the other.
+ * The dot on each floating ramp is the zero crossing the ESC listens for; it
+ * switches 30 electrical degrees later, at the end of the step.
+ *
+ * Every path is computed in `src/lib/learn/esc-draw.mjs` from `esc.mjs`, so
+ * the shape here is the one `check:esc` holds (rails, ramps that join up,
+ * crossings mid step). Only the cursor moves.
+ *
+ * Motion: the sweep does not start under `prefers-reduced-motion` and stops
+ * off screen. The scrubber always works.
+ */
+import Figure from "./Figure.astro";
+import { PHASES, STEPS } from "../../lib/learn/esc.mjs";
+import { WAVE, angleX, crossings, phaseSegments, voltY } from "../../lib/learn/esc-draw.mjs";
+
+const V = 16.8;
+const segments = phaseSegments(V);
+const dots = crossings(V);
+const rowLabel = ["Battery", ...PHASES];
+---
+
+<Figure
+    label="Battery voltage in, three phase voltages out, over one electrical cycle"
+    caption="One electrical cycle, from left to right. Rust is a wire tied to battery positive, gold is a wire tied to negative, and the pale ramps are a wire left floating while the magnets pull it across. The dots are where each floating wire crosses the middle."
+>
+    <phase-waves class="block">
+        <div class="-mx-5 px-5 overflow-x-auto">
+            <svg viewBox={`0 0 ${WAVE.width} ${WAVE.height}`} class="w-full min-w-[620px] h-auto" role="img" aria-label="Four traces: a flat battery voltage, and three motor phases stepping between the rails with ramps where each floats.">
+                {/* Step bands, the current one lit. */}
+                {
+                    STEPS.map((_, i) => (
+                        <rect
+                            data-band={i}
+                            x={angleX(i * 60)}
+                            y={WAVE.top - 10}
+                            width={angleX(60) - angleX(0)}
+                            height={4 * WAVE.row}
+                            fill="var(--color-ink-800)"
+                            opacity="0"
+                        />
+                    ))
+                }
+                <g stroke="var(--color-ink-800)">
+                    {Array.from({ length: 7 }, (_, i) => (
+                        <line x1={angleX(i * 60)} x2={angleX(i * 60)} y1={WAVE.top - 10} y2={WAVE.top + 4 * WAVE.row - 10} />
+                    ))}
+                </g>
+
+                {/* Row labels and the midpoint each floating wire crosses. */}
+                {
+                    rowLabel.map((l, r) => (
+                        <g>
+                            <text x="0" y={(r === 0 ? voltY(0, V, V) : voltY(r, V / 2, V)) + 6} class="font-display" font-size="18" font-weight="700" fill={r === 0 ? "var(--color-rust-300)" : "var(--color-ink-300)"}>
+                                {l === "Battery" ? "DC" : l}
+                            </text>
+                            {r > 0 && (
+                                <line x1={angleX(0)} x2={angleX(360)} y1={voltY(r, V / 2, V)} y2={voltY(r, V / 2, V)} stroke="var(--color-ink-700)" stroke-dasharray="3 6" />
+                            )}
+                        </g>
+                    ))
+                }
+
+                {/* The battery: flat, the whole way across. */}
+                <line x1={angleX(0)} x2={angleX(360)} y1={voltY(0, V, V)} y2={voltY(0, V, V)} stroke="var(--color-rust-400)" stroke-width="4" />
+
+                {
+                    segments.map((s) => (
+                        <path
+                            d={s.d}
+                            fill="none"
+                            stroke-width={s.role === "float" ? 3 : 4}
+                            stroke-linecap="round"
+                            stroke={
+                                s.role === "hi"
+                                    ? "var(--color-rust-400)"
+                                    : s.role === "lo"
+                                      ? "var(--color-signal-300)"
+                                      : "var(--color-ink-300)"
+                            }
+                            stroke-dasharray={s.role === "float" ? "6 5" : undefined}
+                        />
+                    ))
+                }
+                {dots.map((d) => <circle data-dot={d.step} cx={d.x} cy={d.y} r="6" fill="var(--color-bone)" />)}
+
+                {/* Step names along the bottom. */}
+                {
+                    STEPS.map(([hi, lo], i) => (
+                        <text x={angleX(i * 60 + 30)} y={WAVE.top + 4 * WAVE.row + 10} text-anchor="middle" font-size="16" fill="var(--color-ink-400)">
+                            {hi}+ {lo}−
+                        </text>
+                    ))
+                }
+
+                <line data-el="cursor" x1={angleX(0)} x2={angleX(0)} y1={WAVE.top - 10} y2={WAVE.top + 4 * WAVE.row - 10} stroke="var(--color-bone)" stroke-width="2" opacity="0.8" />
+            </svg>
+        </div>
+
+        <label class="mt-5 block">
+            <span class="osd text-ink-400">Electrical angle</span>
+            <input data-el="angle" type="range" min="0" max="359" value="10" class="mt-2 block w-full accent-rust-500" />
+        </label>
+
+        <p class="mt-4 text-lg text-ink-200 min-h-20" data-el="story" aria-live="off">
+            A is tied to positive and B to negative. C is floating, and the magnets are pulling it down toward the middle.
+        </p>
+
+        <div class="mt-3">
+            <button type="button" data-el="play" class="osd uppercase rounded-lg px-4 py-2 bg-ink-800 text-bone hover:bg-ink-700">Pause</button>
+        </div>
+    </phase-waves>
+</Figure>
+
+<script>
+    import { STEPS, crossingAngle, floating, role } from "../../lib/learn/esc.mjs";
+    import { angleX } from "../../lib/learn/esc-draw.mjs";
+
+    const DEG_PER_SEC = 40;
+
+    class PhaseWavesFigure extends HTMLElement {
+        angle = 10;
+        playing = false;
+        visible = false;
+        raf = 0;
+        last = 0;
+
+        connectedCallback() {
+            const $ = (k: string) => this.querySelector(`[data-el="${k}"]`) as HTMLElement;
+            const slider = $("angle") as HTMLInputElement;
+            const bands = [...this.querySelectorAll<SVGRectElement>("[data-band]")];
+            const dots = [...this.querySelectorAll<SVGCircleElement>("[data-dot]")];
+
+            const story = (a: number) => {
+                const i = Math.min(5, Math.floor(a / 60));
+                const [hi, lo] = STEPS[i];
+                const f = floating(i);
+                const rising = role(f, (i + 1) % 6) === "hi";
+                const before = a < crossingAngle(i);
+                const head = `${hi} is tied to positive and ${lo} to negative.`;
+                return before
+                    ? `${head} ${f} is floating, and the magnets are pulling it ${rising ? "up" : "down"} toward the middle.`
+                    : `${head} ${f} has crossed the middle. The ESC heard it, and switches ${Math.round(i * 60 + 60 - a)}° from now.`;
+            };
+
+            const render = () => {
+                const a = this.angle;
+                const i = Math.min(5, Math.floor(a / 60));
+                $("cursor").setAttribute("x1", String(angleX(a)));
+                $("cursor").setAttribute("x2", String(angleX(a)));
+                bands.forEach((b, n) => b.setAttribute("opacity", n === i ? "0.7" : "0"));
+                dots.forEach((d, n) => d.setAttribute("r", n === i && a >= crossingAngle(i) ? "9" : "6"));
+                $("story").textContent = story(a);
+                slider.value = String(Math.floor(a));
+            };
+
+            const frame = (now: number) => {
+                const dt = Math.min(0.05, (now - (this.last || now)) / 1000);
+                this.last = now;
+                this.angle = (this.angle + DEG_PER_SEC * dt) % 360;
+                render();
+                this.raf = requestAnimationFrame(frame);
+            };
+            const start = () => {
+                cancelAnimationFrame(this.raf);
+                this.last = 0;
+                if (this.playing && this.visible) this.raf = requestAnimationFrame(frame);
+            };
+            const setPlaying = (on: boolean) => {
+                this.playing = on;
+                $("play").textContent = on ? "Pause" : "Play";
+                start();
+            };
+
+            slider.addEventListener("input", () => {
+                this.angle = Number(slider.value);
+                setPlaying(false);
+                render();
+            });
+            $("play").addEventListener("click", () => setPlaying(!this.playing));
+            new IntersectionObserver(([entry]) => {
+                this.visible = entry.isIntersecting;
+                start();
+            }).observe(this);
+
+            render();
+            setPlaying(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+        }
+
+        disconnectedCallback() {
+            cancelAnimationFrame(this.raf);
+        }
+    }
+
+    customElements.define("phase-waves", PhaseWavesFigure);
+</script>

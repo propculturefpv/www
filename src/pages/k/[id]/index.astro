@@ -1,0 +1,439 @@
+---
+import Layout from "../../../components/Layout.astro";
+import { isClipId } from "../../../lib/clips/id";
+import { TTL_DAYS } from "../../../lib/clips/config";
+import { clipEnv, loadClip } from "../../../lib/clips/store";
+import { humanRemaining } from "../../../lib/clips/countdown.js";
+import {
+    MAX_DAY_CLIPS,
+    type CollectionRow,
+    type CollectionView,
+} from "../../../lib/clips/collection";
+import { getCollection, listChildren, listClipIds } from "../../../lib/clips/collections";
+import { authEnv } from "../../../lib/auth/store";
+
+export const prerender = false;
+
+const { id } = Astro.params;
+
+// The collection row lives in D1 and every clip record lives in R2, so this
+// page needs both bindings. It reads them directly rather than fetching its
+// own /api/collections/<id>: the API assembles this same view out of these
+// same two calls, and a worker asking itself for it over HTTP buys nothing
+// but a subrequest.
+const clips = clipEnv();
+const auth = authEnv();
+
+type State = "ok" | "empty" | "missing" | "expired" | "nobackend";
+let state: State = "missing";
+let view: CollectionView | null = null;
+
+// A sub-collection is one aircraft inside a day, so it says which day it
+// belongs to. Only the parent's title is needed, and only on a child page.
+let parent: { id: string; title: string } | null = null;
+
+if (!clips || !auth) {
+    state = "nobackend";
+} else if (isClipId(id)) {
+    const row = await getCollection(auth.db, id);
+    if (!row) {
+        state = "missing";
+    } else if (Date.now() >= row.expiresAt) {
+        state = "expired";
+    } else {
+        // Children are the aircraft folders of a day. A sub-collection is not
+        // asked for its own children: exactly one level is intended, and the
+        // API is what refuses to nest further, so asking would only spend a
+        // query to get nothing back.
+        const children: CollectionRow[] = row.parentId
+            ? []
+            : await listChildren(auth.db, row.id);
+        const childIdLists = await Promise.all(
+            children.map((child) => listClipIds(auth.db, child.id)),
+        );
+
+        // One clip budget for the whole day, spent in the order the page
+        // renders: loose clips first, then each aircraft. This is what keeps
+        // the fan-out below inside the Workers subrequest budget, so it has to
+        // count the groups too rather than apply once per collection. It is
+        // MAX_DAY_CLIPS and not MAX_COLLECTION_CLIPS on purpose: a collection
+        // may hold far more than one request can afford to head.
+        const directAll = await listClipIds(auth.db, row.id);
+        const available =
+            directAll.length + childIdLists.reduce((n, ids) => n + ids.length, 0);
+
+        let budget = MAX_DAY_CLIPS;
+        const take = (ids: string[]) => {
+            const slice = ids.slice(0, budget);
+            budget -= slice.length;
+            return slice;
+        };
+
+        const directIds = take(directAll);
+        const groupIds = childIdLists.map(take);
+
+        // Said out loud below rather than left as a short grid. Reachable in
+        // normal use now that a collection holds more than a render reads.
+        const truncated =
+            available > directIds.length + groupIds.reduce((n, ids) => n + ids.length, 0);
+
+        // Every clip in the day is headed in one parallel pass and split back
+        // out by section afterwards, so a day of three aircraft costs the same
+        // round trip as a flat collection of the same size.
+        const flat = [...directIds, ...groupIds.flat()];
+        const loaded = await Promise.all(
+            flat.map(async (clipId) => ({ clipId, found: await loadClip(clips, clipId) })),
+        );
+
+        // A clip that has expired or been deleted does not break the
+        // collection it was in. It just is not in the grid any more, and the
+        // count of them is something the page says out loud rather than
+        // treats as a failure.
+        let cursor = 0;
+        let missing = 0;
+        const present = (n: number): CollectionView["clips"] => {
+            const out: CollectionView["clips"] = [];
+            for (let i = 0; i < n; i++) {
+                const { clipId, found } = loaded[cursor++];
+                if (found.state !== "ok") {
+                    missing += 1;
+                    continue;
+                }
+                const clip = found.clip;
+                out.push({
+                    id: clipId,
+                    title: clip.meta.title,
+                    filename: clip.meta.filename,
+                    size: clip.size,
+                    duration: clip.meta.duration,
+                    width: clip.meta.width,
+                    height: clip.meta.height,
+                    expiresAt: clip.meta.expiresAt,
+                });
+            }
+            return out;
+        };
+
+        const direct = present(directIds.length);
+        // Sequential on purpose: `present` walks one shared cursor through the
+        // flattened results, so the sections have to be cut in render order.
+        const groups = children.map((child, i) => {
+            const groupClips = present(groupIds[i].length);
+            return {
+                id: child.id,
+                title: child.title,
+                // Surviving clips, so the number next to the heading is the
+                // number of cards under it. Deleted clips are counted once for
+                // the whole day in `missing` instead.
+                clipCount: groupClips.length,
+                clips: groupClips,
+            };
+        });
+
+        view = {
+            id: row.id,
+            title: row.title,
+            parentId: row.parentId ?? null,
+            createdAt: row.createdAt,
+            expiresAt: row.expiresAt,
+            clips: direct,
+            groups,
+            missing,
+            truncated,
+        };
+
+        // Empty means nothing left anywhere in the day, not just nothing loose
+        // at the top level.
+        state =
+            direct.length > 0 || groups.some((group) => group.clips.length > 0)
+                ? "ok"
+                : "empty";
+
+        if (row.parentId) {
+            const parentRow = await getCollection(auth.db, row.parentId);
+            if (parentRow) parent = { id: parentRow.id, title: parentRow.title };
+        }
+    }
+}
+
+if (state === "missing" || state === "nobackend") {
+    Astro.response.status = 404;
+} else if (state === "expired") {
+    // Gone, not hidden. Same reasoning as a single clip: 410 is the difference
+    // between "you mistyped this" and "you are too late".
+    Astro.response.status = 410;
+}
+
+const absolute = (path: string) => new URL(path, Astro.site).toString();
+
+const heading = view?.title || "Clips";
+// Every clip in the day, loose ones and every aircraft's, so a night of three
+// aircraft reads as its real size and the OG image comes from the first card
+// on the page whether or not anything was dropped loose.
+const allClips = view ? [...view.clips, ...view.groups.flatMap((group) => group.clips)] : [];
+const count = allClips.length;
+const remaining = view ? humanRemaining(view.expiresAt) : "";
+const description = view
+    ? `${count} ${count === 1 ? "clip" : "clips"} shared on Prop Culture. They are deleted ${remaining} from now.`
+    : "This collection is not here any more.";
+const firstClipId = allClips[0]?.id;
+const firstPoster = firstClipId ? `/c/${firstClipId}/poster.jpg` : null;
+
+// The page as a list of labelled grids. A collection with no aircraft folders
+// is one section with no heading, which is exactly the page as it was before
+// folders existed.
+type Section = { id: string; heading: string | null; clips: CollectionView["clips"] };
+const sections: Section[] = [];
+if (view) {
+    if (view.groups.length === 0) {
+        sections.push({ id: view.id, heading: null, clips: view.clips });
+    } else {
+        if (view.clips.length > 0) {
+            sections.push({ id: view.id, heading: "Loose clips", clips: view.clips });
+        }
+        for (const group of view.groups) {
+            sections.push({ id: group.id, heading: group.title, clips: group.clips });
+        }
+    }
+}
+
+
+
+const clipTitle = (clip: { title: string; filename: string }) =>
+    clip.title || clip.filename || "Clip";
+import { formatSize, formatDuration } from "../../../lib/clips/format.js";
+---
+
+<Layout title={heading} description={description}>
+    <Fragment slot="structured-data">
+        {/* Unlisted, so keep it out of the index. The link is the only key. */}
+        <meta name="robots" content="noindex, nofollow" />
+        {
+            firstPoster && (
+                <Fragment>
+                    <meta property="og:image" content={absolute(firstPoster)} />
+                    <meta name="twitter:card" content="summary_large_image" />
+                    <meta name="twitter:image" content={absolute(firstPoster)} />
+                </Fragment>
+            )
+        }
+    </Fragment>
+
+    <div class="max-w-5xl mx-auto px-6 py-12 lg:py-16">
+        {
+            state === "ok" && view && (
+                <div>
+                    <p class="uppercase tracking-wide text-sm font-bold text-rust-600 dark:text-rust-400">
+                        Prop Culture
+                    </p>
+                    <h1 class="text-3xl lg:text-4xl font-bold text-ink-900 dark:text-ink-100 mt-2 break-words">
+                        {heading}
+                    </h1>
+
+                    {parent && (
+                        <p class="mt-3 text-sm text-ink-500 dark:text-ink-400 break-words">
+                            Part of{" "}
+                            <a
+                                href={`/k/${parent.id}`}
+                                class="font-semibold text-ink-900 dark:text-ink-100 underline decoration-ink-300 dark:decoration-ink-600 hover:decoration-rust-500 dark:hover:decoration-rust-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-rust-500 transition"
+                            >
+                                {parent.title || "the rest of the day"}
+                            </a>
+                        </p>
+                    )}
+
+                    <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-500 dark:text-ink-400">
+                        <span>
+                            {count} {count === 1 ? "clip" : "clips"}
+                        </span>
+                        <span class="text-ink-900 dark:text-ink-100 font-semibold">
+                            Deleted in{" "}
+                            <span id="remaining" data-expires={view.expiresAt}>
+                                {remaining}
+                            </span>
+                        </span>
+                    </div>
+
+                    {view.truncated && (
+                        <p class="mt-2 text-sm text-ink-500 dark:text-ink-400">
+                            This collection holds more than {MAX_DAY_CLIPS} clips. Showing
+                            the first {MAX_DAY_CLIPS}.
+                        </p>
+                    )}
+
+                    {view.missing > 0 && (
+                        <p class="mt-2 text-sm text-ink-500 dark:text-ink-400">
+                            {view.missing} {view.missing === 1 ? "clip" : "clips"} in this
+                            collection {view.missing === 1 ? "has" : "have"} already been
+                            deleted.
+                        </p>
+                    )}
+
+                    <div class="mt-6 flex flex-wrap gap-3">
+                        <button
+                            id="copy"
+                            type="button"
+                            class="rounded border border-ink-300 dark:border-ink-600 hover:border-rust-500 dark:hover:border-rust-400 font-semibold px-5 py-2.5 transition cursor-pointer"
+                        >
+                            Copy link
+                        </button>
+                    </div>
+
+                    <p id="err" class="hidden mt-4 text-sm text-danger-600 dark:text-danger-400" />
+
+                    {sections.map((section) => (
+                        <section id={`s-${section.id}`} class={section.heading ? "mt-10" : ""}>
+                            {section.heading && (
+                                <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                                    <h2 class="text-xl lg:text-2xl font-bold text-ink-900 dark:text-ink-100 break-words">
+                                        {section.heading}
+                                    </h2>
+                                    <span class="text-sm text-ink-500 dark:text-ink-400">
+                                        {section.clips.length}{" "}
+                                        {section.clips.length === 1 ? "clip" : "clips"}
+                                    </span>
+                                </div>
+                            )}
+
+                            {section.clips.length === 0 ? (
+                                /* An aircraft whose clips have all aged out keeps
+                                its place in the day and says so, rather than
+                                leaving a heading over an empty grid. */
+                                <p class="mt-2 text-sm text-ink-500 dark:text-ink-400">
+                                    No clips here any more.
+                                </p>
+                            ) : (
+                                <ul
+                                    class={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 list-none p-0 ${section.heading ? "mt-4" : "mt-8"}`}
+                                >
+                                    {section.clips.map((clip) => (
+                                        <li>
+                                            <a
+                                                href={`/c/${clip.id}`}
+                                                class="block rounded border border-ink-200 dark:border-ink-700 overflow-hidden hover:border-rust-500 dark:hover:border-rust-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-rust-500 transition"
+                                            >
+                                                <div class="relative aspect-video bg-ink-100 dark:bg-ink-800">
+                                                    <img
+                                                        class="poster w-full h-full object-cover"
+                                                        src={`/c/${clip.id}/poster.jpg`}
+                                                        alt={`Poster frame from ${clipTitle(clip)}`}
+                                                        loading="lazy"
+                                                        decoding="async"
+                                                    />
+                                                    {/* A clip uploaded without a poster frame
+                                                    404s here, which is ordinary rather than
+                                                    broken, so the card says so and keeps its
+                                                    shape. */}
+                                                    <div class="poster-fallback hidden absolute inset-0 items-center justify-center text-sm text-ink-500 dark:text-ink-400">
+                                                        No preview
+                                                    </div>
+                                                </div>
+                                                <div class="p-3">
+                                                    <p class="font-semibold text-ink-900 dark:text-ink-100 break-words">
+                                                        {clipTitle(clip)}
+                                                    </p>
+                                                    <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-500 dark:text-ink-400">
+                                                        {clip.duration > 0 && (
+                                                            <span>{formatDuration(clip.duration)}</span>
+                                                        )}
+                                                        <span>{formatSize(clip.size)}</span>
+                                                    </div>
+                                                </div>
+                                            </a>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </section>
+                    ))}
+
+                    <p class="mt-8 text-sm text-ink-500 dark:text-ink-400 max-w-2xl">
+                        Clips put here are deleted after {TTL_DAYS} days, link and all.
+                        Anyone with this link can watch every clip in it. Downloading a
+                        clip is a separate thing, on that clip's own page, and it needs a
+                        signed-in club member.
+                    </p>
+                </div>
+            )
+        }
+
+        {
+            state !== "ok" && (
+                <div class="max-w-2xl">
+                    <p class="uppercase tracking-wide text-sm font-bold text-rust-600 dark:text-rust-400">
+                        Prop Culture
+                    </p>
+                    <h1 class="text-3xl lg:text-4xl font-bold text-ink-900 dark:text-ink-100 mt-2">
+                        {state === "expired"
+                            ? "This collection has expired"
+                            : state === "empty"
+                              ? "These clips are gone"
+                              : "No collection here"}
+                    </h1>
+                    <p class="mt-6 text-lg text-ink-600 dark:text-ink-300">
+                        {state === "expired"
+                            ? `Clips are deleted ${TTL_DAYS} days after they go up, and every clip in this collection has been. Ask whoever sent it for a fresh link.`
+                            : state === "empty"
+                              ? `The clips in this collection have all expired. They are deleted ${TTL_DAYS} days after they go up.`
+                              : state === "nobackend"
+                                ? "Clip storage is not configured on this server."
+                                : `This link does not point at anything. Either it was mistyped, or the collection was deleted before its ${TTL_DAYS} days were up.`}
+                    </p>
+                    <a
+                        href="/tools/drop/"
+                        class="inline-block mt-8 rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition"
+                    >
+                        Share a clip
+                    </a>
+                </div>
+            )
+        }
+    </div>
+</Layout>
+
+<script>
+    import { humanRemaining } from "../../../lib/clips/countdown.js";
+
+    const $ = (id) => document.getElementById(id);
+    const remaining = $("remaining");
+
+    // Nothing below applies on the "no collection here" version of this page.
+    if (remaining) {
+        const expiresAt = Number(remaining.dataset.expires);
+
+        // The server rendered this once. A page left open on a phone overnight
+        // would otherwise still claim the collection has three days left.
+        const tick = () => (remaining.textContent = humanRemaining(expiresAt));
+        setInterval(tick, 30000);
+        tick();
+
+        $("copy").addEventListener("click", async () => {
+            try {
+                await navigator.clipboard.writeText(window.location.href);
+                $("copy").textContent = "Copied";
+                setTimeout(() => ($("copy").textContent = "Copy link"), 2000);
+            } catch {
+                $("err").textContent =
+                    "Could not reach the clipboard. Copy it out of the address bar.";
+                $("err").classList.remove("hidden");
+            }
+        });
+
+        // A missing poster is normal, not an error, so swap the image for the
+        // card's own placeholder instead of leaving a broken-image icon. Every
+        // grid on the page is covered, loose clips and each aircraft's alike.
+        for (const img of document.querySelectorAll("img.poster")) {
+            const fail = () => {
+                img.classList.add("hidden");
+                const fallback = img.parentElement.querySelector(".poster-fallback");
+                if (fallback) {
+                    fallback.classList.remove("hidden");
+                    fallback.classList.add("flex");
+                }
+            };
+            img.addEventListener("error", fail);
+            // An image that already failed before this ran fires no event.
+            if (img.complete && img.naturalWidth === 0) fail();
+        }
+    }
+</script>

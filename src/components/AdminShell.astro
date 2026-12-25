@@ -1,0 +1,87 @@
+---
+import Layout from "./Layout.astro";
+import { ADMIN_SECTIONS, sectionHref } from "../lib/admin/gate.mjs";
+
+/**
+ * The frame every admin panel sits in: the header, the section nav, and the
+ * two meta tags that keep this page out of a search index.
+ *
+ * Square corners and sentence case throughout, deliberately. CLAUDE.md draws
+ * the line: the stencilled all-caps pill is for selling the club, and this is
+ * the opposite of that. It is a back office, and a back office that shouts
+ * reads as a marketing page that has lost its way.
+ *
+ * The nav is built from ADMIN_SECTIONS rather than written out here, so a
+ * panel is added in one place and `scripts/check-admin.mjs` can hold the list
+ * against the directory.
+ */
+
+interface Props {
+    /** The section slug this page is, so the nav can mark it. */
+    active: string;
+    title: string;
+    blurb?: string;
+}
+
+const { active, title, blurb } = Astro.props;
+---
+
+<Layout title={`${title} · Admin`}>
+    <Fragment slot="structured-data">
+        {/* Admin only, and never in an index. Gated is not the same as
+            unindexed, and this needs to be both, the same way /pilots does. */}
+        <meta name="robots" content="noindex, nofollow" />
+    </Fragment>
+
+    <div class="max-w-6xl mx-auto px-6 py-10 lg:py-14">
+        <header>
+            <p
+                class="font-mono text-xs uppercase tracking-[0.18em] text-ink-500 dark:text-ink-400"
+            >
+                Prop Culture admin
+            </p>
+            <h1
+                class="mt-2 text-3xl lg:text-4xl font-bold text-ink-900 dark:text-ink-100"
+            >
+                {title}
+            </h1>
+            {
+                blurb && (
+                    <p class="mt-2 text-ink-600 dark:text-ink-300">{blurb}</p>
+                )
+            }
+        </header>
+
+        <nav
+            aria-label="Admin sections"
+            class="mt-8 border-b border-ink-200 dark:border-ink-800"
+        >
+            <ul class="flex flex-wrap gap-x-1 gap-y-1 -mb-px">
+                {
+                    ADMIN_SECTIONS.map((section) => (
+                        <li>
+                            <a
+                                href={sectionHref(section.slug)}
+                                aria-current={
+                                    section.slug === active ? "page" : undefined
+                                }
+                                class:list={[
+                                    "inline-block px-3 py-2 text-sm font-semibold border-b-2 transition",
+                                    section.slug === active
+                                        ? "border-rust-500 text-rust-600 dark:text-rust-400"
+                                        : "border-transparent text-ink-600 hover:text-ink-900 hover:border-ink-300 dark:text-ink-400 dark:hover:text-ink-100 dark:hover:border-ink-600",
+                                ]}
+                            >
+                                {section.title}
+                            </a>
+                        </li>
+                    ))
+                }
+            </ul>
+        </nav>
+
+        <div class="mt-8">
+            <slot />
+        </div>
+    </div>
+</Layout>

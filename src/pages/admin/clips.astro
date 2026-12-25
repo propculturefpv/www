@@ -1,0 +1,303 @@
+---
+import AdminShell from "../../components/AdminShell.astro";
+import { adminRefusal, checkAdmin } from "../../lib/admin/config";
+import { listClips, withHandles, type AdminClip } from "../../lib/admin/clips";
+import { ago, bytes, duration, stamp } from "../../lib/admin/format";
+import { listCollections } from "../../lib/admin/store";
+import { TTL_DAYS } from "../../lib/clips/config";
+
+export const prerender = false;
+
+const gate = await checkAdmin(Astro.request);
+if (gate.state !== "admin") return adminRefusal(gate, Astro.url.pathname);
+const admin = gate.env;
+
+const now = Date.now();
+
+// The bucket is the optional binding, so this page has three shapes: no
+// bucket bound at all, a bucket that would not list, and the normal one.
+// Telling them apart matters, because the first is a configuration a
+// developer chose and the second is something going wrong right now.
+let clips: AdminClip[] = [];
+let totalBytes = 0;
+let truncated = false;
+let bucketError = false;
+if (admin.bucket) {
+    try {
+        const listing = await listClips(admin.bucket, now);
+        clips = await withHandles(admin.db, listing.clips);
+        totalBytes = listing.bytes;
+        truncated = listing.truncated;
+    } catch (err) {
+        console.error("admin: could not list the clip bucket", err);
+        bucketError = true;
+    }
+}
+
+const collections = await listCollections(admin.db, now);
+const stranded = clips.filter((c) => c.expired);
+
+const cell = "px-3 py-2 align-middle";
+const head =
+    "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-500 dark:text-ink-400";
+---
+
+<AdminShell
+    active="clips"
+    title="Clips"
+    blurb={`What is in the bucket, and when the ${TTL_DAYS} days run out on it.`}
+>
+    {
+        !admin.bucket && (
+            <p class="max-w-2xl border-l-2 border-ink-300 bg-white px-4 py-3 text-sm text-ink-700 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-300">
+                No clip bucket is bound on this deployment, so there is nothing
+                to list. The rest of the console works without it.
+            </p>
+        )
+    }
+    {
+        bucketError && (
+            <p class="max-w-2xl border-l-2 border-danger-500 bg-white px-4 py-3 text-sm text-ink-800 dark:bg-ink-900 dark:text-ink-200">
+                The bucket is bound but would not list. Nothing has been lost;
+                this page simply cannot see it at the moment.
+            </p>
+        )
+    }
+
+    {
+        admin.bucket && !bucketError && (
+            <>
+                <p class="text-sm text-ink-600 dark:text-ink-300">
+                    {clips.length} clip{clips.length === 1 ? "" : "s"},{" "}
+                    {bytes(totalBytes)} in the bucket.
+                    {stranded.length > 0 && (
+                        <>
+                            {" "}
+                            {stranded.length} past{" "}
+                            {TTL_DAYS} days and waiting on R2's sweep; those are
+                            already refused by every route.
+                        </>
+                    )}
+                </p>
+                {truncated && (
+                    <p class="mt-2 max-w-2xl text-sm text-ink-500 dark:text-ink-400">
+                        The listing hit its ceiling and stopped early, so this
+                        is the newest part of the bucket rather than all of it.
+                    </p>
+                )}
+
+                {clips.length === 0 ? (
+                    <p class="mt-6 text-ink-600 dark:text-ink-300">
+                        The bucket is empty.
+                    </p>
+                ) : (
+                    <div class="mt-6 overflow-x-auto border border-ink-200 dark:border-ink-800">
+                        <table class="w-full min-w-[52rem] border-collapse text-sm">
+                            <thead class="bg-ink-100 dark:bg-ink-900">
+                                <tr>
+                                    <th scope="col" class={head}>
+                                        Clip
+                                    </th>
+                                    <th scope="col" class={head}>
+                                        Uploader
+                                    </th>
+                                    <th scope="col" class={head}>
+                                        Size
+                                    </th>
+                                    <th scope="col" class={head}>
+                                        Uploaded
+                                    </th>
+                                    <th scope="col" class={head}>
+                                        Expires
+                                    </th>
+                                    <th scope="col" class={head}>
+                                        <span class="sr-only">Take down</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {clips.map((clip) => (
+                                    <tr
+                                        class="border-t border-ink-200 odd:bg-white even:bg-ink-50 dark:border-ink-800 dark:odd:bg-ink-950 dark:even:bg-ink-900"
+                                        x-data="{ busy: false, done: false, confirming: false, error: '' }"
+                                        x-bind:class="done && 'opacity-50'"
+                                    >
+                                        <td class={cell}>
+                                            <a
+                                                href={`/c/${clip.id}`}
+                                                class="font-semibold text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                                            >
+                                                {clip.title || clip.filename}
+                                            </a>
+                                            <span class="block font-mono text-xs text-ink-500 dark:text-ink-400">
+                                                {clip.id}
+                                                {clip.duration > 0 && (
+                                                    <> · {duration(clip.duration)}</>
+                                                )}
+                                                {clip.width > 0 && (
+                                                    <>
+                                                        {" "}
+                                                        · {clip.width}×{clip.height}
+                                                    </>
+                                                )}
+                                            </span>
+                                        </td>
+                                        <td class={cell}>
+                                            {clip.handle ? (
+                                                <a
+                                                    href={`/pilots/${clip.memberId}`}
+                                                    class="text-ink-800 hover:text-rust-600 dark:text-ink-200 dark:hover:text-rust-400"
+                                                >
+                                                    {clip.handle}
+                                                </a>
+                                            ) : (
+                                                <span
+                                                    class="text-ink-400 dark:text-ink-500"
+                                                    title="Uploaded before clips recorded a member, or the member row is gone"
+                                                >
+                                                    Unattributed
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td class={cell}>{bytes(clip.size)}</td>
+                                        <td class={cell}>
+                                            <span class="block text-ink-800 dark:text-ink-200">
+                                                {stamp(clip.createdAt)}
+                                            </span>
+                                            <span class="block text-xs text-ink-500 dark:text-ink-400">
+                                                {ago(clip.createdAt, now)}
+                                            </span>
+                                        </td>
+                                        <td class={cell}>
+                                            {clip.expired ? (
+                                                <span class="text-xs font-semibold text-ink-500 dark:text-ink-400">
+                                                    Expired, awaiting sweep
+                                                </span>
+                                            ) : (
+                                                <span class="text-ink-800 dark:text-ink-200">
+                                                    {ago(clip.expiresAt, now)}
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td class={`${cell} text-right`}>
+                                            <button
+                                                type="button"
+                                                x-show="!confirming && !done"
+                                                x-on:click="confirming = true"
+                                                class="border border-ink-300 px-3 py-1 text-xs font-semibold text-ink-700 hover:border-danger-600 hover:text-danger-700 dark:border-ink-700 dark:text-ink-300 dark:hover:border-danger-500 dark:hover:text-danger-400"
+                                            >
+                                                Take down
+                                            </button>
+                                            <span
+                                                x-show="confirming && !done"
+                                                x-cloak
+                                                class="inline-flex items-center gap-2"
+                                            >
+                                                <button
+                                                    type="button"
+                                                    x-bind:disabled="busy"
+                                                    x-on:click={`
+                                                        busy = true; error = "";
+                                                        fetch(${JSON.stringify(`/api/clips/${clip.id}`)}, { method: "DELETE" })
+                                                            .then(async (res) => {
+                                                                if (res.ok) { done = true; return; }
+                                                                const body = await res.json().catch(() => ({}));
+                                                                error = body.error || ("Failed: " + res.status);
+                                                            })
+                                                            .catch(() => { error = "Network error."; })
+                                                            .finally(() => { busy = false; confirming = false; })
+                                                    `}
+                                                    class="border border-danger-600 bg-danger-600 px-3 py-1 text-xs font-semibold text-white hover:bg-danger-700 disabled:opacity-50"
+                                                    x-text="busy ? 'Deleting…' : 'Delete for good'"
+                                                >
+                                                    Delete for good
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    x-on:click="confirming = false"
+                                                    class="text-xs font-semibold text-ink-600 hover:text-ink-900 dark:text-ink-400 dark:hover:text-ink-100"
+                                                >
+                                                    Cancel
+                                                </button>
+                                            </span>
+                                            <span
+                                                x-show="done"
+                                                x-cloak
+                                                class="text-xs font-semibold text-ink-500 dark:text-ink-400"
+                                            >
+                                                Deleted
+                                            </span>
+                                            <span
+                                                x-show="error"
+                                                x-text="error"
+                                                x-cloak
+                                                class="mt-1 block text-xs text-danger-600 dark:text-danger-400"
+                                            />
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </>
+        )
+    }
+
+    <section class="mt-10">
+        <h2 class="text-lg font-bold text-ink-900 dark:text-ink-100">
+            Live collections ({collections.length})
+        </h2>
+        <p class="mt-2 max-w-2xl text-sm text-ink-600 dark:text-ink-300">
+            A collection is one link holding several clips. It owns no media of
+            its own, so there is no delete button here: take the clips down and
+            the collection renders empty, which is the honest result.
+        </p>
+        {
+            collections.length === 0 ? (
+                <p class="mt-4 text-ink-600 dark:text-ink-300">
+                    Nothing is up. Normal most of the week.
+                </p>
+            ) : (
+                <ul class="mt-4 divide-y divide-ink-200 border border-ink-200 dark:divide-ink-800 dark:border-ink-800">
+                    {collections.map((k) => (
+                        <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1 bg-white px-3 py-2 text-sm dark:bg-ink-950">
+                            <a
+                                href={`/k/${k.id}`}
+                                class="font-semibold text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                            >
+                                {k.title || "Untitled"}
+                            </a>
+                            <span class="text-ink-600 dark:text-ink-300">
+                                {k.handle || "unattributed"}
+                            </span>
+                            <span class="text-ink-500 dark:text-ink-400">
+                                {k.clips} clip{k.clips === 1 ? "" : "s"}
+                            </span>
+                            {k.parentId && (
+                                <span class="text-xs text-ink-500 dark:text-ink-400">
+                                    inside a day
+                                </span>
+                            )}
+                            {k.visibility !== "listed" && (
+                                <span class="text-xs font-semibold text-ink-500 dark:text-ink-400">
+                                    unlisted
+                                </span>
+                            )}
+                            <span class="ml-auto text-xs text-ink-500 dark:text-ink-400">
+                                gone {ago(k.expiresAt, now)}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            )
+        }
+    </section>
+
+    <p class="mt-10 max-w-2xl text-sm text-ink-600 dark:text-ink-300">
+        Taking a clip down deletes the object and its poster immediately and
+        clears the download ledger for it. There is no undo and no copy: a clip
+        is its bytes plus the record on those bytes, so this is the whole thing.
+        Every other clip expires on its own after {TTL_DAYS} days.
+    </p>
+</AdminShell>

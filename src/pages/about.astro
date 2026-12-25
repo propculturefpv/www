@@ -1,0 +1,283 @@
+---
+import "../styles/global.css";
+import Layout from "../components/Layout.astro";
+import { crew, crewHref, initials, showsSite } from "../data/crew";
+import { linkLabel } from "../lib/pilots/video";
+
+/**
+ * The prose on this page is Nicholas's, supplied word for word in the revamp
+ * brief, and it is not a draft. Fix a typo if you find one; do not rewrite a
+ * sentence, reorder the paragraphs, or trim the closing. The heading and the
+ * last line are both deliberate.
+ */
+
+const description =
+    "Prop Culture is a Colorado FPV crew founded by Nicholas Young. We fly everything from tiny whoops to cinelifters and repair it all together at the bench.";
+
+/**
+ * Where the founder's name in the prose points.
+ *
+ * The name itself is written into the sentence below, because Nicholas wrote
+ * that sentence. Only the destination is computed, and it comes from the same
+ * `crewHref` the name tape on the card uses, so the two links on this page
+ * cannot drift into pointing at different pages for the same person.
+ *
+ * Looked up by name rather than taken as `crew[0]`, since the list is ordered
+ * to match the copy and a second founder going back on it must not quietly
+ * move this link onto them.
+ */
+const founder = crew.find((member) => member.name === "Nicholas Young") ?? null;
+const founderHref = founder ? crewHref(founder) : null;
+
+/**
+ * Whether a destination leaves the site, which decides `rel`.
+ *
+ * A founder's name now usually points at `/pilots/<slug>`, where `noopener`
+ * says nothing. It still points off site for anybody with no profile written
+ * yet, so the attribute is conditional rather than dropped.
+ */
+const offSite = (href: string) => href.startsWith("http");
+
+const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: "Prop Culture Flight Club",
+    alternateName: "Prop Culture",
+    url: "https://propculturefpv.com",
+    description,
+    areaServed: "Denver, Colorado",
+    // Only the names and the links. Nothing here asserts a role or a
+    // credential that is not in the copy above it.
+    //
+    // `member.url` and deliberately not the pilot profile the page now links
+    // to. That page is members only and carries `noindex, nofollow`, so
+    // naming it here would hand a crawler a URL it is not allowed to index and
+    // a sign-in wall if it followed it anyway. A person's own site is the
+    // identity that resolves for everybody.
+    founder: crew.map((member) => ({
+        "@type": "Person",
+        name: member.name,
+        ...(member.url ? { url: member.url } : {}),
+    })),
+};
+---
+
+<Layout title="About" description={description}>
+    <script
+        type="application/ld+json"
+        slot="structured-data"
+        set:html={JSON.stringify(structuredData)}
+    />
+
+    <section class="bg-ink-900 text-white">
+        <div class="max-w-4xl mx-auto px-6 py-20">
+            <p
+                class="text-sm uppercase tracking-wider text-rust-400 font-semibold"
+            >
+                About
+            </p>
+            <h1
+                class="mt-2 text-3xl md:text-4xl xl:text-5xl font-bold uppercase leading-tight"
+            >
+                We build, fly, and repair together.
+            </h1>
+            <div class="mt-8 space-y-6 text-lg text-ink-300">
+                {/* The H1 directly above already says "We build, fly, and repair
+                together.", so this paragraph does not say it again a line
+                later. It states what the club is and gets out of the way. */}
+                <p>Prop Culture is a Colorado FPV crew.</p>
+                <p>
+                    Founded by
+                    {
+                        founderHref ? (
+                            <a
+                                href={founderHref}
+                                rel={offSite(founderHref) ? "noopener" : undefined}
+                                class="text-rust-400 hover:text-rust-300 underline underline-offset-4"
+                            >Nicholas Young</a>
+                        ) : (
+                            "Nicholas Young"
+                        )
+                    } and a handful of other FAA Part 107 pilots, we put a focus
+                    on safety and community above all else. Then we rip. From
+                    threading tiny, sub 25-gram whoops through downtown spaces,
+                    to the full power of an 8" cinelifter, we build and fly it
+                    all.
+                </p>
+                <p>
+                    The real magic happens when we hit the streets, diving
+                    buildings and pushing boundaries of freestyle in spaces
+                    where nobody expects to see a drone. Most of all, we give
+                    people a new perspective on the place they call home.
+                </p>
+                <p>
+                    We're friends first and a crew for life. We're here to do
+                    our own thing and make Denver an FPV destination for the
+                    Mountain West.
+                </p>
+                <p>
+                    What is Prop Culture? Prop Culture is showing people that
+                    flight and drones can be more than a tool for war. It's
+                    therapy. It's science and engineering. It's art in motion.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <section
+        class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20"
+    >
+        <div class="max-w-5xl mx-auto px-6">
+            <h2 class="text-3xl md:text-4xl font-bold text-center">
+                Founding Pilots
+            </h2>
+
+            {/* Name tapes, not staff headshots.
+
+            A crew is a thing you are patched into, so each card is built like
+            the patch itself: a dark field, a stitched edge, a rust roundel and
+            the name on a tape across it. The cards stay dark in both themes
+            for the same reason the footer does, because a patch is a dark
+            object you pin onto a page rather than a panel that belongs to it.
+
+            This also turns a gap into a decision. The photos are still an open
+            item, and a row of grey circles reads as a site waiting on assets;
+            a row of stencilled tapes reads as finished, and keeps reading as
+            finished on the day the photos land, because the roundel simply
+            fills with a face. */}
+            {/* The column count is the list length up to three, rather than
+                three columns with holes in. A row of three that holds two
+                cards leaves a gap on the right that reads as a card that
+                failed to load, which is the opposite of what the name tape
+                treatment is for: this grid should look finished at any length.
+                Four or more wraps onto a second row of three. */}
+            <div
+                class:list={[
+                    "mt-12 grid gap-8",
+                    crew.length === 1 && "mx-auto max-w-sm grid-cols-1",
+                    crew.length === 2 &&
+                        "mx-auto max-w-2xl grid-cols-1 sm:grid-cols-2",
+                    crew.length > 2 && "grid-cols-1 sm:grid-cols-3",
+                ]}
+            >
+                {
+                    crew.map((member) => {
+                        const href = crewHref(member);
+                        return (
+                        <article class="group relative overflow-hidden rounded-2xl bg-ink-950 ring-1 ring-rust-500/30">
+                            {/* The stitch line round the edge of a woven patch. */}
+                            <span
+                                aria-hidden="true"
+                                class="pointer-events-none absolute inset-2.5 rounded-xl border border-dashed border-rust-500/25"
+                            />
+                            <div class="relative p-7 text-center">
+                                <div class="mx-auto flex h-20 w-20 items-center justify-center rounded-full ring-2 ring-rust-500/60 transition group-hover:ring-rust-500">
+                                    {member.photo ? (
+                                        <img
+                                            src={member.photo}
+                                            alt={member.name}
+                                            width="80"
+                                            height="80"
+                                            loading="lazy"
+                                            class="h-full w-full rounded-full object-cover"
+                                        />
+                                    ) : (
+                                        <span
+                                            aria-hidden="true"
+                                            class="font-display text-xl font-bold tracking-[0.08em] text-bone"
+                                        >
+                                            {initials(member.name)}
+                                        </span>
+                                    )}
+                                </div>
+
+                                {/* The tape. White on rust-500 is 5.55:1; the
+                                bone is reserved for the dark field, where it
+                                has the contrast to spare. */}
+                                <h3 class="mt-6">
+                                    <span class="inline-block bg-rust-500 px-3 py-1.5 font-display text-sm font-bold uppercase leading-none tracking-[0.12em] text-white">
+                                        {href ? (
+                                            <a
+                                                href={href}
+                                                rel={offSite(href) ? "noopener" : undefined}
+                                                class="underline-offset-4 hover:underline"
+                                            >
+                                                {member.name}
+                                            </a>
+                                        ) : (
+                                            member.name
+                                        )}
+                                    </span>
+                                </h3>
+
+                                {member.role && (
+                                    <p class="kicker mt-3 text-rust-400">
+                                        {member.role}
+                                    </p>
+                                )}
+                                {member.bio && (
+                                    <p class="mt-4 text-ink-300">
+                                        {member.bio}
+                                    </p>
+                                )}
+
+                                {/* Their own site, drawn only when the name
+                                tape above has been taken by their pilot
+                                profile. That page is members only, so without
+                                this a visitor who is not in the club would
+                                have no way off this card at all, and the one
+                                link they can actually open would have
+                                disappeared the day the profile was written. */}
+                                {showsSite(member) && (
+                                    <p class="mt-4">
+                                        <a
+                                            href={member.url}
+                                            rel="noopener"
+                                            class="text-sm text-rust-400 underline-offset-4 hover:text-rust-300 hover:underline"
+                                        >
+                                            {linkLabel("", member.url!)}
+                                        </a>
+                                    </p>
+                                )}
+                            </div>
+                        </article>
+                        );
+                    })
+                }
+            </div>
+        </div>
+    </section>
+
+    <section class="bg-white dark:bg-ink-900 py-20">
+        <div class="max-w-4xl mx-auto px-6 grid gap-8 sm:grid-cols-2">
+            {/* The old About page carried a short "How we fly" section. It has
+            its own page now, because the answer a worried neighbour wants is
+            longer than a paragraph and because linking to it is how you hand
+            somebody the whole answer. */}
+            <a
+                href="/how-we-fly"
+                class="group rounded-2xl bg-ink-50 dark:bg-ink-800 p-8 shadow-sm hover:shadow-md transition"
+            >
+                <h3
+                    class="text-xl font-semibold text-ink-900 dark:text-ink-100 group-hover:text-rust-600 dark:group-hover:text-rust-400"
+                >How We Fly</h3>
+                <p class="mt-3 text-ink-600 dark:text-ink-400">
+                    Play, safely. A crew that rotates every job, and anybody on
+                    it can call a landing.
+                </p>
+            </a>
+            <a
+                href="/join"
+                class="group rounded-2xl bg-ink-50 dark:bg-ink-800 p-8 shadow-sm hover:shadow-md transition"
+            >
+                <h3
+                    class="text-xl font-semibold text-ink-900 dark:text-ink-100 group-hover:text-rust-600 dark:group-hover:text-rust-400"
+                >Come Fly With Us</h3>
+                <p class="mt-3 text-ink-600 dark:text-ink-400">
+                    Where the next session gets planned, and why you need no
+                    gear at all to come and watch one.
+                </p>
+            </a>
+        </div>
+    </section>
+</Layout>

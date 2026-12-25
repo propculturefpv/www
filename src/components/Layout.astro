@@ -1,0 +1,128 @@
+---
+import "../styles/global.css";
+import { Font } from "astro:assets";
+import Nav from "./Nav.astro";
+import Footer from "./Footer.astro";
+import SignalHunt from "./SignalHunt.astro";
+
+interface Props {
+    title?: string;
+    description?: string;
+    classes?: string[];
+    image?: string;
+    /**
+     * Keep this page out of search results.
+     *
+     * Added for `/signal`, which is the one page on the site with nothing
+     * linking to it: a crawler that finds it anyway and indexes it would put
+     * the end of a hunt in a search result. The pages that carried this
+     * before wrote the meta tag themselves inside their own `<head>` slot,
+     * which works and is a second place to get it wrong.
+     */
+    noindex?: boolean;
+}
+
+const { title, classes, description, image, noindex } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const ogImage = image ? new URL(image, Astro.site).toString() : undefined;
+
+const printTitle =
+    Astro.url.pathname === "/"
+        ? `Prop Culture Flight Club | ${title}`
+        : `${title} | Prop Culture Flight Club`;
+---
+
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        {/* Self-hosted, emitted at build time. Astro ships a metric-matched
+        fallback with each face, so swapping in the real font does not move
+        the text.
+
+        Only two weights are preloaded, and they are the two that actually
+        paint above the fold: the display bold a headline is set in, and the
+        body regular everything else is. The semibolds and the mono are real
+        faces and still load, just without a blocking request each; preloading
+        every weight is how a font stack quietly becomes the largest thing on
+        the page. */}
+        <Font
+            cssVariable="--font-space-grotesk"
+            preload={[{ weight: 700 }]}
+        />
+        <Font cssVariable="--font-source-sans" preload={[{ weight: 400 }]} />
+        <Font cssVariable="--font-jetbrains-mono" />
+        {/* `initial-scale=1` is not decoration: without it mobile Safari
+        picks its own starting zoom, so a phone can land on the page already
+        scaled and rotating it zooms rather than reflows. */}
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="generator" content={Astro.generator} />
+        {/* Runs before first paint so the page never flashes light then flips. */}
+        <script is:inline>
+            (() => {
+                const stored = (() => {
+                    try {
+                        return localStorage.getItem("theme");
+                    } catch {
+                        return null;
+                    }
+                })();
+                const theme =
+                    stored === "dark" || stored === "light"
+                        ? stored
+                        : window.matchMedia("(prefers-color-scheme: dark)")
+                                .matches
+                          ? "dark"
+                          : "light";
+                document.documentElement.classList.toggle(
+                    "dark",
+                    theme === "dark",
+                );
+                try {
+                    localStorage.setItem("theme", theme);
+                } catch {}
+            })();
+        </script>
+        {description && <meta name="description" content={description} />}
+        {noindex && <meta name="robots" content="noindex, nofollow" />}
+        <title>{printTitle}</title>
+        {canonical && <link rel="canonical" href={canonical} />}
+
+        <meta property="og:site_name" content="Prop Culture Flight Club" />
+        <meta property="og:title" content={printTitle} />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content={canonical} />
+        {description && <meta property="og:description" content={description} />}
+        {ogImage && <meta property="og:image" content={ogImage} />}
+
+        <meta name="twitter:card" content={ogImage ? "summary_large_image" : "summary"} />
+        <meta name="twitter:title" content={printTitle} />
+        {description && <meta name="twitter:description" content={description} />}
+        {ogImage && <meta name="twitter:image" content={ogImage} />}
+        <slot name="structured-data" />
+        <script
+            defer
+            src="https://cloud.umami.is/script.js"
+            data-website-id="d1356b51-617b-4df3-b5fd-eab591af73b6"></script>
+        <script
+            type="module"
+            src="https://cdn.jsdelivr.net/npm/youtube-video-element@1.1/+esm"
+        ></script>
+    </head>
+    <body
+        class:list={[
+            "bg-ink-50 text-ink-900",
+            "dark:bg-ink-950 dark:text-ink-100",
+            "antialiased",
+            ...(classes || []),
+        ]}
+    >
+        <Nav />
+        <slot />
+        <Footer />
+        {/* Find The Signal. Last in the body because it is furniture for a
+        game: a readout, a live region and a console banner, none of which
+        anything on the page above depends on. See SignalHunt.astro. */}
+        <SignalHunt />
+    </body>
+</html>

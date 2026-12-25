@@ -1,0 +1,239 @@
+---
+/**
+ * Figure two on /learn/dshot: the same burst of noise hits a PWM signal and a
+ * DShot frame.
+ *
+ * The argument of the whole article is in this figure, so the two halves are
+ * drawn at the same throttle and hit by the same event. On the left the noise
+ * moves an edge, the ESC measures a different width and obeys it. On the right
+ * it flips a bit, the checksum no longer matches, the frame is thrown away and
+ * the motor keeps the last good value until the next frame a loop later.
+ *
+ * The claim that any single flipped bit is caught is not taken on trust:
+ * `check:dshot` flips every bit of every frame and fails if one gets through.
+ *
+ * Motion: the automatic hits stop under `prefers-reduced-motion` and when the
+ * figure is off screen. The button always works.
+ */
+import Figure from "./Figure.astro";
+import { bits, frame, throttleToValue } from "../../lib/learn/dshot.mjs";
+
+const value = throttleToValue(0.5);
+const cleanBits = bits(frame(value));
+const fieldOf = (i: number) => (i < 11 ? "throttle" : i === 11 ? "telemetry" : "crc");
+
+// PWM drawn on a 0..2200 µs window, 600 units wide.
+const X = (us: number) => 20 + (us / 2200) * 560;
+---
+
+<Figure
+    label="The same noise hitting PWM and DShot"
+    caption="Both motors are commanded to 50% and receive the same noise. The PWM ESC measures the distorted pulse and acts on it. The DShot ESC checks the frame, finds the error, and discards it."
+>
+    <dshot-noise class="block">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            {/* --- PWM ------------------------------------------------------ */}
+            <section aria-labelledby="noise-pwm">
+                <h3 id="noise-pwm" class="osd text-ink-400">PWM</h3>
+                <svg class="mt-3 w-full h-auto" viewBox="0 0 600 170" role="img" aria-label="A PWM pulse 1500 microseconds wide, with noise stretching its falling edge.">
+                    <g stroke="var(--color-ink-800)">
+                        {[1000, 1500, 2000].map((us) => <line x1={X(us)} x2={X(us)} y1="14" y2="120" />)}
+                    </g>
+                    <g class="osd" font-size="13" fill="var(--color-ink-500)">
+                        {[1000, 1500, 2000].map((us) => <text x={X(us)} y="138" text-anchor="middle">{us}</text>)}
+                    </g>
+                    <path
+                        d={`M0 110 H${X(0)} V30 H${X(1500)} V110 H600`}
+                        fill="none"
+                        stroke="var(--color-rust-400)"
+                        stroke-width="3"
+                        stroke-linejoin="round"
+                    />
+                    {/* The glitch: ringing on the falling edge that the ESC reads as the edge. */}
+                    <path data-el="glitch" d="" fill="none" stroke="var(--color-danger-400)" stroke-width="3" stroke-linejoin="round" opacity="0" />
+                    <g data-el="measure" opacity="1">
+                        <line data-el="mline" x1={X(0)} x2={X(1500)} y1="160" y2="160" stroke="var(--color-bone)" stroke-width="2" />
+                        <line x1={X(0)} x2={X(0)} y1="152" y2="168" stroke="var(--color-bone)" stroke-width="2" />
+                        <line data-el="mend" x1={X(1500)} x2={X(1500)} y1="152" y2="168" stroke="var(--color-bone)" stroke-width="2" />
+                    </g>
+                </svg>
+                <dl class="mt-3 osd space-y-1.5">
+                    <div><dt class="inline text-ink-500">ESC measures </dt><dd class="inline text-bone normal-case" data-el="pwmWidth">1500 µs</dd></div>
+                    <div><dt class="inline text-ink-500">Motor gets </dt><dd class="inline text-bone" data-el="pwmOut">50.0%</dd></div>
+                </dl>
+                <p class="mt-3 text-sm text-ink-300 min-h-10" data-el="pwmNote" aria-live="polite">
+                    A clean pulse. The ESC times it and spins the motor to match.
+                </p>
+            </section>
+
+            {/* --- DShot ---------------------------------------------------- */}
+            <section aria-labelledby="noise-dshot">
+                <h3 id="noise-dshot" class="osd text-ink-400">DShot</h3>
+                <div class="mt-3 grid grid-cols-16 gap-0.5">
+                    {
+                        cleanBits.map((b, i) => (
+                            <span
+                                data-cell={i}
+                                data-field={fieldOf(i)}
+                                class="cell font-mono text-sm font-semibold text-center rounded py-2 bg-ink-900 ring-1 ring-inset ring-ink-800"
+                            >
+                                {b}
+                            </span>
+                        ))
+                    }
+                </div>
+                <div class="mt-1 grid grid-cols-16 gap-0.5 osd text-[0.6rem]" aria-hidden="true">
+                    <span class="col-span-11 text-rust-400 border-t-2 border-rust-500 pt-1">Value {value}</span>
+                    <span class="col-span-1 text-bone border-t-2 border-bone pt-1 text-center">T</span>
+                    <span class="col-span-4 text-signal-300 border-t-2 border-signal-400 pt-1">CRC</span>
+                </div>
+                <dl class="mt-5 osd space-y-1.5">
+                    <div><dt class="inline text-ink-500">Checksum </dt><dd class="inline text-bone" data-el="crcState">Matches</dd></div>
+                    <div><dt class="inline text-ink-500">Motor gets </dt><dd class="inline text-bone">50.0%</dd></div>
+                    <div><dt class="inline text-ink-500">Frames dropped </dt><dd class="inline text-bone" data-el="dropped">0</dd></div>
+                </dl>
+                <p class="mt-3 text-sm text-ink-300 min-h-10" data-el="dshotNote" aria-live="polite">
+                    A clean frame. The checksum matches, so the ESC uses it.
+                </p>
+            </section>
+        </div>
+
+        <div class="mt-6 flex flex-wrap gap-3">
+            <button type="button" data-el="hit" class="osd uppercase rounded-lg px-4 py-2 bg-rust-600 text-white hover:bg-rust-700">
+                Hit both with noise
+            </button>
+            <button type="button" data-el="auto" class="osd uppercase rounded-lg px-4 py-2 bg-ink-800 text-bone hover:bg-ink-700">
+                Pause
+            </button>
+        </div>
+    </dshot-noise>
+</Figure>
+
+<style>
+    .cell[data-field="throttle"] { color: var(--color-rust-300); }
+    .cell[data-field="telemetry"] { color: var(--color-bone); }
+    .cell[data-field="crc"] { color: var(--color-signal-300); }
+    .cell.is-flipped {
+        color: var(--color-white, #fff);
+        background: var(--color-danger-700);
+        box-shadow: 0 0 0 2px var(--color-danger-400);
+    }
+</style>
+
+<script>
+    import { bits, checksum, frame, throttleToValue } from "../../lib/learn/dshot.mjs";
+    import { nibble } from "../../lib/learn/trace.mjs";
+
+    const X = (us: number) => 20 + (us / 2200) * 560;
+    const HOLD_MS = 1600;
+    const AUTO_MS = 2600;
+
+    class DShotNoiseFigure extends HTMLElement {
+        dropped = 0;
+        auto = false;
+        visible = false;
+        autoTimer: number | undefined;
+        clearTimer: number | undefined;
+
+        connectedCallback() {
+            const $ = (k: string) => this.querySelector(`[data-el="${k}"]`) as HTMLElement;
+            const cells = [...this.querySelectorAll<HTMLElement>("[data-cell]")];
+            const value = throttleToValue(0.5);
+            const clean = frame(value);
+            const cleanBits = bits(clean);
+
+            const reset = () => {
+                cells.forEach((c, i) => {
+                    c.textContent = String(cleanBits[i]);
+                    c.classList.remove("is-flipped");
+                });
+                $("glitch").setAttribute("opacity", "0");
+                $("mline").setAttribute("x2", String(X(1500)));
+                $("mend").setAttribute("x1", String(X(1500)));
+                $("mend").setAttribute("x2", String(X(1500)));
+                $("pwmWidth").textContent = "1500 µs";
+                $("pwmOut").textContent = "50.0%";
+                $("pwmOut").classList.remove("text-danger-400");
+                $("pwmNote").textContent = "A clean pulse. The ESC times it and spins the motor to match.";
+                $("crcState").textContent = "Matches";
+                $("crcState").classList.remove("text-danger-400");
+                $("dshotNote").textContent = "A clean frame. The checksum matches, so the ESC uses it.";
+            };
+
+            const hit = () => {
+                window.clearTimeout(this.clearTimer);
+
+                // PWM: ringing on the falling edge, read as a late or early edge.
+                const sign = Math.random() < 0.65 ? 1 : -1;
+                const shift = sign * (60 + Math.round(Math.random() * 140));
+                const width = 1500 + shift;
+                const edge = X(width);
+                const ring = [0, -34, 26, -18, 12].map((dy, i) => `L${X(1500) + (edge - X(1500)) * (i / 4)} ${30 + 40 + dy}`).join(" ");
+                $("glitch").setAttribute("d", `M${X(1500)} 30 ${ring} L${edge} 110`);
+                $("glitch").setAttribute("opacity", "1");
+                $("mline").setAttribute("x2", String(edge));
+                $("mend").setAttribute("x1", String(edge));
+                $("mend").setAttribute("x2", String(edge));
+                const out = (width - 1000) / 10;
+                $("pwmWidth").textContent = `${width} µs`;
+                $("pwmOut").textContent = `${out.toFixed(1)}%`;
+                $("pwmOut").classList.add("text-danger-400");
+                $("pwmNote").textContent =
+                    `The edge moved ${Math.abs(shift)} µs. The ESC has no way to tell noise from a command, so the motor jumps to ${out.toFixed(1)}%.`;
+
+                // DShot: one bit flips in transit.
+                const bit = Math.floor(Math.random() * 16);
+                const received = clean ^ (1 << (15 - bit));
+                const rb = bits(received);
+                cells.forEach((c, i) => {
+                    c.textContent = String(rb[i]);
+                    c.classList.toggle("is-flipped", i === bit);
+                });
+                const rValue = (received >> 5) & 0x7ff;
+                const rTelem = ((received >> 4) & 1) === 1;
+                const expected = checksum(rValue, rTelem);
+                const got = received & 0xf;
+                this.dropped += 1;
+                $("dropped").textContent = String(this.dropped);
+                $("crcState").textContent = `Wants ${nibble(expected)}, got ${nibble(got)}`;
+                $("crcState").classList.add("text-danger-400");
+                $("dshotNote").textContent =
+                    `Bit ${bit + 1} flipped. The checksum no longer adds up, so the ESC drops the frame and holds 50.0% until the next one, a loop later.`;
+
+                this.clearTimer = window.setTimeout(reset, HOLD_MS);
+            };
+
+            const schedule = () => {
+                window.clearTimeout(this.autoTimer);
+                if (!this.auto || !this.visible) return;
+                this.autoTimer = window.setTimeout(() => {
+                    hit();
+                    schedule();
+                }, AUTO_MS);
+            };
+
+            const setAuto = (on: boolean) => {
+                this.auto = on;
+                $("auto").textContent = on ? "Pause" : "Play";
+                schedule();
+            };
+
+            $("hit").addEventListener("click", hit);
+            $("auto").addEventListener("click", () => setAuto(!this.auto));
+            new IntersectionObserver(([entry]) => {
+                this.visible = entry.isIntersecting;
+                schedule();
+            }).observe(this);
+
+            const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            setAuto(!reduce);
+        }
+
+        disconnectedCallback() {
+            window.clearTimeout(this.autoTimer);
+            window.clearTimeout(this.clearTimer);
+        }
+    }
+
+    customElements.define("dshot-noise", DShotNoiseFigure);
+</script>

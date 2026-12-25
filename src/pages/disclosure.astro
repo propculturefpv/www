@@ -1,0 +1,123 @@
+---
+import Layout from "../components/Layout.astro";
+import { retailers, supportCode, type RetailerId } from "../data/builds";
+
+const description =
+    "How Prop Culture chooses the parts it recommends, and how affiliate links and discount codes are used on this site.";
+
+const affiliateRetailers: RetailerId[] = [
+    "getfpv",
+    "webleed",
+    "hobbyking",
+    "flywoo",
+];
+---
+
+<Layout title="Disclosures" description={description}>
+    <section class="bg-ink-900 text-white">
+        <div class="max-w-3xl mx-auto px-6 py-20">
+            <p
+                class="text-sm uppercase tracking-wider text-rust-400 font-semibold"
+            >
+                Disclosures
+            </p>
+            <h1
+                class="mt-2 text-4xl md:text-5xl font-bold leading-tight"
+            >How The Links Work.</h1>
+            <p class="mt-6 text-lg text-ink-300">
+                Some product links on this site are affiliate links. If you buy
+                through one, the retailer pays a small commission at no extra
+                cost to you.
+            </p>
+        </div>
+    </section>
+
+    <section
+        class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20"
+    >
+        <div class="max-w-3xl mx-auto px-6 space-y-12">
+            <div>
+                <h2 class="text-2xl md:text-3xl font-bold">Recommendations Are Not For Sale</h2>
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    Whether a link pays a commission has no bearing on whether a
+                    part shows up on the <a
+                        href="/builds"
+                        class="text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4"
+                        >builds page</a
+                    >. Parts are listed because they are what we would put on
+                    the quad, and several of them pay nothing. Some ship with no
+                    link at all.
+                </p>
+            </div>
+
+            <div>
+                <h2 class="text-2xl md:text-3xl font-bold">Who Gets Paid</h2>
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    The referrals belong to <a
+                        href="https://secretfader.com"
+                        class="text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4"
+                        >Nicholas Young</a
+                    >, who runs the club and writes the build guides. The
+                    commission offsets crashed parts and filament. The full
+                    editorial policy lives on
+                    <a
+                        href="https://secretfader.com/policy"
+                        class="text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4"
+                        >secretfader.com</a
+                    >.
+                </p>
+            </div>
+
+            <div>
+                <h2 class="text-2xl md:text-3xl font-bold">Retailers And Codes</h2>
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    Code <code
+                        class="rounded bg-ink-200 dark:bg-ink-800 px-1.5 py-0.5 font-mono text-base"
+                        >{supportCode}</code
+                    > works at most retailers that take a channel-support code at
+                    checkout.
+                </p>
+                <ul
+                    class="mt-8 divide-y divide-ink-200 dark:divide-ink-700 border-y border-ink-200 dark:border-ink-700"
+                >
+                    {
+                        affiliateRetailers.map((id) => (
+                            <li class="py-5 grid gap-x-6 gap-y-1 sm:grid-cols-[10rem_1fr]">
+                                <p class="font-semibold">
+                                    <a
+                                        href={retailers[id].href}
+                                        rel="nofollow sponsored noopener"
+                                        class="underline decoration-rust-500 decoration-2 underline-offset-4 hover:text-rust-600 dark:hover:text-rust-400 transition"
+                                    >
+                                        {retailers[id].name}
+                                    </a>
+                                </p>
+                                <p class="text-ink-600 dark:text-ink-400">
+                                    {retailers[id].code && (
+                                        <span>
+                                            Code{" "}
+                                            <code class="rounded bg-ink-200 dark:bg-ink-800 px-1.5 py-0.5 font-mono">
+                                                {retailers[id].code}
+                                            </code>
+                                            .{" "}
+                                        </span>
+                                    )}
+                                    {retailers[id].note}
+                                </p>
+                            </li>
+                        ))
+                    }
+                </ul>
+            </div>
+
+            <div>
+                <h2 class="text-2xl md:text-3xl font-bold">Prices</h2>
+                <p class="mt-4 text-lg text-ink-700 dark:text-ink-300">
+                    Prices are what the part cost when the list was written,
+                    before shipping and tax. Treat them as a budget, not a
+                    quote.
+                </p>
+            </div>
+        </div>
+    </section>
+</Layout>

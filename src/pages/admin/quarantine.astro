@@ -1,0 +1,136 @@
+---
+import AdminShell from "../../components/AdminShell.astro";
+import { adminRefusal, checkAdmin } from "../../lib/admin/config";
+import { ago, stamp } from "../../lib/admin/format";
+import { listQuarantine } from "../../lib/admin/store";
+
+export const prerender = false;
+
+const gate = await checkAdmin(Astro.request);
+if (gate.state !== "admin") return adminRefusal(gate, Astro.url.pathname);
+const admin = gate.env;
+
+const now = Date.now();
+const captured = await listQuarantine(admin.db);
+
+// Grouped by author because that is the question this table is read with: not
+// "what was said" but "who keeps saying it". A report needs the pattern, and a
+// flat reverse-chronological list hides it behind whatever happened last.
+const byAuthor = new Map<string, { tag: string; count: number; latest: number }>();
+for (const row of captured) {
+    const seen = byAuthor.get(row.authorId);
+    if (seen) {
+        seen.count += 1;
+        seen.latest = Math.max(seen.latest, row.capturedAt);
+        if (!seen.tag && row.authorTag) seen.tag = row.authorTag;
+    } else {
+        byAuthor.set(row.authorId, {
+            tag: row.authorTag,
+            count: 1,
+            latest: row.capturedAt,
+        });
+    }
+}
+const authors = [...byAuthor.entries()].sort((a, b) => b[1].latest - a[1].latest);
+
+const REASON_LABEL: Record<string, string> = {
+    watchlist: "Watchlisted account",
+    automod: "AutoMod hit",
+};
+---
+
+<AdminShell
+    active="quarantine"
+    title="Quarantine"
+    blurb="Messages the gateway bot captured, kept as evidence."
+>
+    <div class="max-w-2xl space-y-3 text-sm text-ink-600 dark:text-ink-300">
+        <p>
+            This is an evidence ledger, not a moderation queue and not a log of
+            the server. The gateway bot writes to it only for a watchlisted
+            account or an AutoMod hit, so it is a targeted record of harassment
+            for a Trust &amp; Safety or law-enforcement report. It holds what
+            those channels already showed every member who was in them.
+        </p>
+        <p>
+            Nothing on this page deletes. A record somebody can tidy from a web
+            page is worth less as a record, so clearing a row is a deliberate
+            trip to the D1 console rather than a button here.
+        </p>
+    </div>
+
+    {
+        captured.length === 0 ? (
+            <p class="mt-8 text-ink-600 dark:text-ink-300">
+                The log is empty. Quiet is the normal state of this page.
+            </p>
+        ) : (
+            <>
+                <section class="mt-8">
+                    <h2 class="text-lg font-bold text-ink-900 dark:text-ink-100">
+                        Accounts ({authors.length})
+                    </h2>
+                    <ul class="mt-3 divide-y divide-ink-200 border border-ink-200 dark:divide-ink-800 dark:border-ink-800">
+                        {authors.map(([id, info]) => (
+                            <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1 bg-white px-3 py-2 text-sm dark:bg-ink-950">
+                                <span class="font-semibold text-ink-900 dark:text-ink-100">
+                                    {info.tag || "unknown handle"}
+                                </span>
+                                <span class="font-mono text-xs text-ink-500 dark:text-ink-400">
+                                    {id}
+                                </span>
+                                <span class="text-ink-700 dark:text-ink-300">
+                                    {info.count} message
+                                    {info.count === 1 ? "" : "s"}
+                                </span>
+                                <span class="ml-auto text-xs text-ink-500 dark:text-ink-400">
+                                    last {ago(info.latest, now)}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+
+                <section class="mt-10">
+                    <h2 class="text-lg font-bold text-ink-900 dark:text-ink-100">
+                        Captured ({captured.length})
+                    </h2>
+                    <ul class="mt-3 space-y-3">
+                        {captured.map((row) => (
+                            <li class="border border-ink-200 bg-white p-4 dark:border-ink-800 dark:bg-ink-950">
+                                <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+                                    <span class="font-semibold text-ink-900 dark:text-ink-100">
+                                        {row.authorTag || "unknown handle"}
+                                    </span>
+                                    <span class="font-mono text-ink-500 dark:text-ink-400">
+                                        {row.authorId}
+                                    </span>
+                                    <span class="bg-ink-100 px-2 py-0.5 font-semibold text-ink-600 dark:bg-ink-800 dark:text-ink-300">
+                                        {REASON_LABEL[row.reason] ?? row.reason}
+                                    </span>
+                                    <span class="ml-auto text-ink-500 dark:text-ink-400">
+                                        posted {stamp(row.postedAt)} · captured{" "}
+                                        {ago(row.capturedAt, now)}
+                                    </span>
+                                </div>
+                                {/* Rendered through an expression, so Astro
+                                    escapes it. This is the one table on the
+                                    site whose contents were written by
+                                    somebody hostile, and `white-space` is what
+                                    keeps a pasted wall of text readable
+                                    without letting it lay out the page. */}
+                                <p class="mt-3 whitespace-pre-wrap break-words font-mono text-sm text-ink-800 dark:text-ink-200">
+                                    {row.content}
+                                </p>
+                                <p class="mt-2 font-mono text-xs text-ink-500 dark:text-ink-400">
+                                    message {row.messageId} · channel{" "}
+                                    {row.channelId}
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            </>
+        )
+    }
+</AdminShell>

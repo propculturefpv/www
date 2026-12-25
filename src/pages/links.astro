@@ -1,0 +1,137 @@
+---
+import "../styles/global.css";
+import Layout from "../components/Layout.astro";
+import { linkHost } from "../lib/links/format";
+import { loadListedLinks } from "../lib/links/load";
+import { groupLinks } from "../lib/links/store";
+
+/**
+ * The links page.
+ *
+ * Server rendered, like the calendar and for the same reason: the list is a
+ * table an admin edits (0011), and an entry added from the console has to
+ * appear without a deploy. That is the whole point of the move.
+ *
+ * It reads `loadListedLinks`, which calls the filtered statement, so the
+ * unlisted drafts have no path to this template at all.
+ *
+ * Worth knowing about the empty state, because it is not a placeholder:
+ * `friend_links` ships with nothing in it on purpose, the same way
+ * `src/data/reactions.ts` is empty on purpose. Who counts as a friend of this
+ * club is the club's call, and three plausible sounding entries would be three
+ * invented ones.
+ */
+export const prerender = false;
+
+const description =
+    "Crews, shops, channels and references the Prop Culture Flight Club actually uses. Friends of a Colorado FPV club.";
+
+const sections = groupLinks(await loadListedLinks());
+---
+
+<Layout title="Links" description={description}>
+    <section class="bg-ink-900 text-white">
+        <div class="max-w-4xl mx-auto px-6 py-20">
+            <p class="text-sm uppercase tracking-wider text-rust-400 font-semibold">
+                Friends
+            </p>
+            <h1 class="mt-2 text-4xl md:text-5xl xl:text-6xl font-bold leading-tight">
+                Links
+            </h1>
+            <p class="mt-6 text-lg text-ink-300">
+                FPV is small enough that you end up knowing everybody, and big
+                enough that nobody keeps track of all of it. These are the crews
+                we fly with, the shops that have bailed us out mid-build, and the
+                handful of references we hand to anybody still in the simulator.
+                If you're after something to watch on a Tuesday night, start
+                here.
+            </p>
+        </div>
+    </section>
+
+    <section class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20">
+        <div class="max-w-4xl mx-auto px-6">
+            {
+                sections.length > 0 ? (
+                    <div class="space-y-16">
+                        {sections.map((section) => (
+                            <div>
+                                <h2 class="text-2xl md:text-3xl font-bold">
+                                    {section.category.title}
+                                </h2>
+                                <p class="mt-2 text-ink-600 dark:text-ink-400">
+                                    {section.category.blurb}
+                                </p>
+                                <ul class="mt-8 grid gap-6 sm:grid-cols-2">
+                                    {section.links.map((link) => (
+                                        <li class="rounded-2xl bg-white dark:bg-ink-900 p-6 shadow-sm">
+                                            <h3 class="text-lg font-semibold text-ink-900 dark:text-ink-100">
+                                                <a
+                                                    href={link.url}
+                                                    rel="noopener"
+                                                    class="hover:text-rust-600 dark:hover:text-rust-400"
+                                                >
+                                                    {link.name}
+                                                </a>
+                                            </h3>
+                                            <p class="osd mt-1 text-ink-500 dark:text-ink-400">
+                                                {linkHost(link.url)}
+                                            </p>
+                                            {link.blurb && (
+                                                <p class="mt-3 text-ink-700 dark:text-ink-300">
+                                                    {link.blurb}
+                                                </p>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <div class="rounded-2xl bg-white dark:bg-ink-900 p-12 text-center">
+                        <p class="text-lg text-ink-700 dark:text-ink-300">
+                            Nothing here yet. We'd rather list five crews we
+                            actually fly with than fifty we found in a search,
+                            so this page fills up slowly. If you know somebody
+                            who belongs on it, tell us in the Discord.
+                        </p>
+                        <a
+                            href="https://discord.gg/tNTTPzkrra"
+                            rel="noopener"
+                            class="mt-8 inline-flex items-center rounded-full bg-rust-500 px-5 py-2.5 font-display text-sm font-semibold uppercase tracking-[0.08em] text-white hover:bg-rust-600 transition"
+                        >
+                            Join the Discord
+                        </a>
+                    </div>
+                )
+            }
+        </div>
+    </section>
+
+    {
+        sections.length > 0 && (
+            <section class="bg-white dark:bg-ink-900 py-20">
+                <div class="max-w-4xl mx-auto px-6">
+                    <h2 class="text-2xl md:text-3xl font-bold text-ink-900 dark:text-ink-100">
+                        Somebody Missing?
+                    </h2>
+                    <p class="mt-4 max-w-2xl text-ink-700 dark:text-ink-300">
+                        This list is short on purpose. Everybody on it is
+                        somebody we've flown with, bought from, or sent a new
+                        pilot to, so it grows at the speed those things happen.
+                        If you know a crew or a builder who belongs here, tell us
+                        in the Discord and say what they're about.
+                    </p>
+                    <a
+                        href="https://discord.gg/tNTTPzkrra"
+                        rel="noopener"
+                        class="mt-8 inline-flex items-center rounded-full bg-rust-500 px-5 py-2.5 font-display text-sm font-semibold uppercase tracking-[0.08em] text-white hover:bg-rust-600 transition"
+                    >
+                        Tell us in the Discord
+                    </a>
+                </div>
+            </section>
+        )
+    }
+</Layout>

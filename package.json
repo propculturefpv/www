@@ -1,0 +1,48 @@
+{
+	"name": "propculture",
+	"type": "module",
+	"version": "0.0.1",
+	"license": "CC-BY-NC-SA-4.0",
+	"private": true,
+	"scripts": {
+		"dev": "astro dev",
+		"build": "astro build",
+		"preview": "astro build && wrangler dev",
+		"astro": "astro",
+		"deploy": "astro build && wrangler deploy",
+		"deploy:main": "bash scripts/deploy-main.sh",
+		"cf-typegen": "wrangler types",
+		"check:clips": "node scripts/check-clips.mjs",
+		"check:drop": "node scripts/check-clip-drop.mjs",
+		"check:auth": "node scripts/check-auth.mjs",
+		"check:hangar-store": "node scripts/check-hangar-store.mjs",
+		"check:tools-gate": "node scripts/check-tools-gate.mjs",
+		"check:pilots": "node scripts/check-pilots.mjs",
+		"check:frequencies": "node scripts/check-frequencies.mjs",
+		"check:boot-logo": "node scripts/check-boot-logo.mjs",
+		"check:design": "node scripts/check-design.mjs",
+		"check:admin": "node scripts/check-admin.mjs",
+		"check:events": "node scripts/check-events.mjs",
+		"check:weather": "node scripts/check-weather.mjs",
+		"check:links": "node scripts/check-links.mjs",
+		"check:signal": "node scripts/check-signal.mjs",
+		"check:bind-phrase": "lua scripts/check-bind-phrase.lua",
+		"check:dshot": "node scripts/check-dshot.mjs",
+		"check:esc": "node scripts/check-esc.mjs",
+		"check:gyro": "node scripts/check-gyro.mjs",
+		"check:youtube-feeds": "node scripts/check-youtube-feeds.mjs"
+	},
+	"dependencies": {
+		"@astrojs/cloudflare": "^13.7.0",
+		"@tailwindcss/vite": "^4.3.1",
+		"astro": "^6.4.8",
+		"tailwindcss": "^4.3.0"
+	},
+	"devDependencies": {
+		"@astrojs/alpinejs": "^0.5.0",
+		"@astrojs/sitemap": "^3.7.3",
+		"@types/node": "^25.9.3",
+		"sharp": "^0.35.1",
+		"wrangler": "^4.101.0"
+	}
+}

@@ -1,0 +1,48 @@
+-- An event can be called off without being taken away.
+--
+-- Until now the only way to clear a session off the calendar was to delete the
+-- row, and 0009 said plainly what that costs: it does not tell anybody.
+-- Somebody who subscribed to `/events.ics` keeps the entry until their client
+-- next reads the feed and notices it is gone, and a client that only ever adds
+-- keeps it for ever. The person who most needs to hear that a session is off is
+-- the person who already put it in their calendar, and deleting the row is the
+-- one action guaranteed not to reach them.
+--
+-- A cancellation is a fact about an event, not the absence of one. So the row
+-- stays, this column records it, and every surface says so:
+--
+--   * `/events.ics` keeps the VEVENT and marks it `STATUS:CANCELLED` with a
+--     higher `SEQUENCE`. That is the only thing in this change that reaches
+--     somebody who is not looking at the site, and it is the whole reason the
+--     column exists rather than a note in the description.
+--   * `/events/<slug>` says it at the top, drops the RSVP and the add-to-
+--     calendar button, and reports `EventCancelled` in its structured data, so
+--     a search result does not keep advertising a session nobody is running.
+--   * `/events` keeps it in Upcoming with a Cancelled label rather than hiding
+--     it, because somebody who turns up anyway is somebody the page failed.
+--     Hiding it would look exactly like an event that was never on.
+--   * The front page and `/join` skip it when they pick the next session,
+--     since both of those answer "what is on" and a cancelled session is not.
+--
+-- Delete is still there and still means delete. It is for an event that should
+-- never have been added, which is a different thing from one that is off.
+--
+--
+-- WHY AN INTEGER AND NOT A TIMESTAMP
+--
+-- "When was it cancelled" is a question nobody on this site asks. The feed
+-- needs to know that it is, the pages need to say that it is, and a nullable
+-- `cancelled_at` would make every one of those read a timestamp to answer a
+-- yes or no question. SQLite has no boolean, so this is 0 or 1, the same shape
+-- the rest of this schema uses for a flag.
+--
+--
+-- WHY NOT A REASON COLUMN
+--
+-- Because there is already somewhere to put it. The description and the body
+-- are both editable from the panel, and "wind, we will try again next week"
+-- belongs in the sentence people actually read rather than in a second field
+-- that only shows up when the first one is set. If a reason ever needs to be
+-- structured (a makeup date, say) that is its own migration.
+
+ALTER TABLE events ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0;

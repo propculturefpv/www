@@ -1,0 +1,900 @@
+---
+import Layout from "../components/Layout.astro";
+import { adminEnv } from "../lib/admin/config";
+import { isAdmin } from "../lib/admin/gate.mjs";
+import { readViewer } from "../lib/auth/viewer";
+import { HISTORY_LIMIT, MAX_CRAFT_NAME } from "../lib/hangar/config";
+
+export const prerender = false;
+
+const title = "Account";
+const description =
+    "Sign in with Discord to upload and download clips on Prop Culture.";
+
+const DISCORD_INVITE = "https://discord.gg/tNTTPzkrra";
+
+const viewer = await readViewer(Astro.request);
+const error = Astro.url.searchParams.get("error");
+
+// Somewhere behind the tools gate sent them here. Carry that path through the
+// sign-in so they land back on the page they wanted rather than on this one.
+// /api/auth/discord/start refuses anything that is not a single-slash relative
+// path, so a hostile `next` cannot turn this into an open redirect.
+const requestedNext = Astro.url.searchParams.get("next");
+const next =
+    requestedNext && requestedNext.startsWith("/") && !requestedNext.startsWith("//")
+        ? requestedNext
+        : null;
+const signInHref = next
+    ? `/api/auth/discord/start?next=${encodeURIComponent(next)}`
+    : "/api/auth/discord/start";
+
+// The only link to /admin anywhere on the site, and it is only rendered for
+// somebody who can already open it. Deliberately not in Nav.astro: the nav is
+// on every page and a conditional item there would make every page's render
+// depend on the admin allowlist, for a link two people need. An admin who
+// wants it faster can bookmark it; the gate does not care how they arrived.
+const admin = adminEnv();
+const showAdmin =
+    viewer.signedIn && admin !== null && isAdmin(admin.adminMemberIds, viewer.session.memberId);
+---
+
+<Layout title={title} description={description}>
+    <div class="max-w-2xl mx-auto px-6">
+        <div class="py-12 lg:py-16">
+            <p
+                class="uppercase tracking-wide text-sm font-bold text-rust-600 dark:text-rust-400"
+            >
+                Prop Culture
+            </p>
+            <h1
+                class="text-4xl lg:text-5xl font-bold text-ink-900 dark:text-ink-100 mt-2"
+            >
+                {title}
+            </h1>
+
+            {
+                error === "not-a-member" && (
+                    <p
+                        id="error-not-a-member"
+                        class="mt-6 rounded border border-danger-300 dark:border-danger-900 bg-danger-50 dark:bg-danger-950 px-4 py-3 text-danger-700 dark:text-danger-300"
+                    >
+                        That Discord account signed in fine, but it is not in the
+                        club server, so there is no club account to attach it to.
+                        Join the{" "}
+                        <a
+                            href={DISCORD_INVITE}
+                            class="underline underline-offset-2"
+                        >
+                            club Discord
+                        </a>{" "}
+                        and try again.
+                    </p>
+                )
+            }
+
+            {
+                error === "signin-failed" && (
+                    <p
+                        id="error-signin-failed"
+                        class="mt-6 rounded border border-danger-300 dark:border-danger-900 bg-danger-50 dark:bg-danger-950 px-4 py-3 text-danger-700 dark:text-danger-300"
+                    >
+                        Sign in did not go through. That is not something you
+                        did; try again in a moment.
+                    </p>
+                )
+            }
+
+            {
+                !viewer.signedIn && (
+                    <div id="signed-out">
+                        <p class="max-w-xl mt-6 text-lg text-ink-600 dark:text-ink-300">
+                            Anyone with a link can watch a clip here, no account
+                            needed. Uploading one, and downloading one, both need
+                            a club account, and the account is your Discord.
+                        </p>
+                        <p class="max-w-xl mt-3 text-ink-600 dark:text-ink-300">
+                            Sign in with the Discord account that is in the club
+                            server. Not in it yet? Join the{" "}
+                            <a
+                                href={DISCORD_INVITE}
+                                class="text-rust-600 dark:text-rust-400 hover:underline"
+                            >
+                                club Discord
+                            </a>{" "}
+                            first, then come back here.
+                        </p>
+                        <a
+                            id="signin"
+                            href={signInHref}
+                            class="inline-block mt-8 rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition"
+                        >
+                            Sign in with Discord
+                        </a>
+                    </div>
+                )
+            }
+
+            {
+                viewer.signedIn && (
+                    <div id="signed-in">
+                        <p class="max-w-xl mt-6 text-lg text-ink-600 dark:text-ink-300">
+                            Signed in as{" "}
+                            <span
+                                id="handle"
+                                class="font-semibold text-ink-900 dark:text-ink-100"
+                                >{viewer.session.handle}</span
+                            >.
+                        </p>
+                        <div class="mt-8 flex flex-wrap items-center gap-4">
+                            <button
+                                id="signout"
+                                type="button"
+                                class="rounded border border-ink-300 dark:border-ink-600 hover:border-rust-500 dark:hover:border-rust-400 font-semibold px-5 py-2.5 transition cursor-pointer disabled:opacity-50"
+                            >
+                                Sign out
+                            </button>
+                            {showAdmin && (
+                                <a
+                                    href="/admin"
+                                    class="rounded border border-ink-300 dark:border-ink-600 hover:border-rust-500 dark:hover:border-rust-400 font-semibold px-5 py-2.5 transition"
+                                >
+                                    Admin
+                                </a>
+                            )}
+                        </div>
+
+                        <section
+                            id="my-collections"
+                            class="mt-12 border-t border-ink-200 dark:border-ink-700 pt-10"
+                        >
+                            <h2 class="text-2xl lg:text-3xl font-bold text-ink-900 dark:text-ink-100">Your collections</h2>
+                            <p class="max-w-xl mt-3 text-ink-600 dark:text-ink-300">
+                                Everything you have up right now, unlisted ones
+                                included. A collection and its clips are deleted
+                                three days after it is made.
+                            </p>
+                            <p class="mt-3 text-ink-600 dark:text-ink-300">
+                                <a
+                                    id="public-profile"
+                                    href={`/pilots/${viewer.session.memberId}`}
+                                    class="text-rust-600 dark:text-rust-400 hover:underline underline-offset-2"
+                                >
+                                    See your profile the way other pilots see it</a
+                                >, or{" "}
+                                <a
+                                    id="edit-profile"
+                                    href="/pilots/edit"
+                                    class="text-rust-600 dark:text-rust-400 hover:underline underline-offset-2"
+                                >
+                                    write what it says about you</a
+                                >.
+                            </p>
+
+                            <p
+                                id="collections-status"
+                                class="mt-8 text-ink-500 dark:text-ink-400"
+                            >
+                                Loading your collections...
+                            </p>
+                            <p
+                                id="collections-error"
+                                class="hidden mt-8 rounded border border-danger-300 dark:border-danger-900 bg-danger-50 dark:bg-danger-950 px-4 py-3 text-danger-700 dark:text-danger-300"
+                            ></p>
+                            <p
+                                id="collections-empty"
+                                class="hidden mt-8 text-ink-600 dark:text-ink-300"
+                            >
+                                You have not put a collection up yet.{" "}
+                                <a
+                                    href="/tools/drop/"
+                                    class="text-rust-600 dark:text-rust-400 hover:underline underline-offset-2"
+                                >
+                                    Drop some clips
+                                </a>{" "}
+                                and one gets made for you.
+                            </p>
+                            <ul id="collections" class="hidden mt-8 space-y-4"></ul>
+                        </section>
+
+                        <section
+                            id="my-hangar"
+                            class="mt-12 border-t border-ink-200 dark:border-ink-700 pt-10"
+                        >
+                            <h2 class="text-2xl lg:text-3xl font-bold text-ink-900 dark:text-ink-100">Your hangar</h2>
+                            <p class="max-w-xl mt-3 text-ink-600 dark:text-ink-300">
+                                Keep the current configuration of each craft you
+                                fly. Connect it, run <code>dump all</code> in the
+                                Betaflight CLI, and paste the whole thing in
+                                here. The last {HISTORY_LIMIT} versions of each
+                                craft are kept, so the day a flash goes wrong you
+                                can get yesterday's back.
+                            </p>
+
+                            <div class="mt-6 rounded border border-ink-200 dark:border-ink-700 p-4">
+                                <h3 class="font-semibold text-ink-900 dark:text-ink-100">What gets stripped before it is saved</h3>
+                                <p class="mt-2 text-ink-600 dark:text-ink-300">
+                                    Your dump is edited here on the server, before
+                                    it is written down. Nothing below is ever
+                                    stored, not even for a moment:
+                                </p>
+                                <ul class="mt-3 space-y-1 text-ink-600 dark:text-ink-300 list-disc pl-5">
+                                    <li>
+                                        <code>expresslrs_uid</code>, and anything
+                                        else ending <code>_uid</code>. Your ELRS
+                                        UID comes from your binding phrase, so it
+                                        is the key to your radio link. Anyone who
+                                        had it could bind to your receiver.
+                                    </li>
+                                    <li>
+                                        <code>expresslrs_model_id</code>, which
+                                        pairs with the UID.
+                                    </li>
+                                    <li>
+                                        <code>mcu_id</code> and
+                                        <code>signature</code>, which name your
+                                        exact board rather than the type of board.
+                                    </li>
+                                    <li>
+                                        <code>craft_name</code> and
+                                        <code>pilot_name</code>, which name you.
+                                        That is why you type a name for the craft
+                                        below: the one in the dump is gone.
+                                    </li>
+                                </ul>
+                                <p class="mt-3 text-ink-600 dark:text-ink-300">
+                                    Everything else is kept exactly as it came off
+                                    the board, so what you get back still pastes
+                                    straight into the CLI, and the fleet tool
+                                    still checks it against the club standard.
+                                </p>
+                            </div>
+
+                            <form id="craft-form" class="mt-8">
+                                <label
+                                    for="craft-name"
+                                    class="block font-semibold text-ink-900 dark:text-ink-100"
+                                    >What you call it</label
+                                >
+                                <input
+                                    id="craft-name"
+                                    name="name"
+                                    type="text"
+                                    required
+                                    maxlength={MAX_CRAFT_NAME}
+                                    placeholder="Halo"
+                                    class="mt-2 w-full max-w-sm rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 px-3 py-2 outline-none focus:border-rust-500 dark:focus:border-rust-400 disabled:opacity-50"
+                                />
+                                <p class="mt-2 text-sm text-ink-500 dark:text-ink-400">
+                                    Your own name for it. Use the same name next
+                                    time and it updates that craft instead of
+                                    adding another. Two quads on the same board
+                                    need two different names.
+                                </p>
+
+                                <label
+                                    for="craft-dump"
+                                    class="block mt-6 font-semibold text-ink-900 dark:text-ink-100"
+                                    >The dump</label
+                                >
+                                <textarea
+                                    id="craft-dump"
+                                    name="dump"
+                                    required
+                                    rows="6"
+                                    placeholder="# Betaflight / STM32F411 ..."
+                                    class="mt-2 w-full rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 font-mono text-sm px-3 py-2 outline-none focus:border-rust-500 dark:focus:border-rust-400 disabled:opacity-50"
+                                ></textarea>
+
+                                <button
+                                    id="craft-store"
+                                    type="submit"
+                                    class="mt-4 rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition cursor-pointer disabled:opacity-50"
+                                >
+                                    Store it
+                                </button>
+                                <span
+                                    id="craft-note"
+                                    class="ml-3 text-sm text-ink-500 dark:text-ink-400"
+                                ></span>
+                                <p
+                                    id="craft-form-error"
+                                    class="hidden mt-4 rounded border border-danger-300 dark:border-danger-900 bg-danger-50 dark:bg-danger-950 px-4 py-3 text-danger-700 dark:text-danger-300"
+                                ></p>
+                            </form>
+
+                            <p
+                                id="craft-status"
+                                class="mt-8 text-ink-500 dark:text-ink-400"
+                            >
+                                Loading your hangar...
+                            </p>
+                            <p
+                                id="craft-error"
+                                class="hidden mt-8 rounded border border-danger-300 dark:border-danger-900 bg-danger-50 dark:bg-danger-950 px-4 py-3 text-danger-700 dark:text-danger-300"
+                            ></p>
+                            <p
+                                id="craft-empty"
+                                class="hidden mt-8 text-ink-600 dark:text-ink-300"
+                            >
+                                Nothing in your hangar yet.
+                            </p>
+                            <ul id="craft" class="hidden mt-8 space-y-4"></ul>
+                        </section>
+                    </div>
+                )
+            }
+        </div>
+    </div>
+</Layout>
+
+<script>
+    import { humanRemaining } from "../lib/clips/countdown.js";
+
+    const signout = document.getElementById("signout");
+
+    signout?.addEventListener("click", async () => {
+        signout.disabled = true;
+        signout.textContent = "Signing out...";
+        try {
+            await fetch("/api/auth/signout", { method: "POST" });
+        } finally {
+            window.location.reload();
+        }
+    });
+
+    // Everything below is the pilot's own collections. It is all built here
+    // rather than server rendered because every control on it writes: a page
+    // that rendered the rows and then had to reconcile them against what the
+    // API said would be two sources of truth for the same list.
+    const list = document.getElementById("collections");
+    const status = document.getElementById("collections-status");
+    const failure = document.getElementById("collections-error");
+    const empty = document.getElementById("collections-empty");
+
+    if (list && status && failure && empty) {
+        const show = (el, on) => el.classList.toggle("hidden", !on);
+        const clipCount = (n) => (n === 1 ? "1 clip" : `${n} clips`);
+
+        /**
+         * Every write goes through one of these two, so a failed request is a
+         * thrown Error carrying the server's own wording. The rows never invent
+         * a reason of their own when the server gave one.
+         */
+        async function patch(id, body) {
+            const res = await fetch(`/api/collections/${id}`, {
+                method: "PATCH",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(body),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || "That change did not save.");
+            return data;
+        }
+
+        async function destroy(id) {
+            const res = await fetch(`/api/collections/${id}`, { method: "DELETE" });
+            // Already gone is the outcome we wanted either way.
+            if (res.status === 404 || res.status === 410) return;
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(data.error || "That did not delete.");
+            }
+        }
+
+        /**
+         * One collection, day or aircraft.
+         *
+         * Titles are typed by the pilot and come back from the database
+         * unchanged, so every one of them is set with `textContent` or as an
+         * input's `value`. Nothing here builds markup from a string containing
+         * a title; that would be an XSS on the pilot's own page, delivered by
+         * whatever they named a folder.
+         */
+        function buildRow(collection, child, onRemove) {
+            const li = document.createElement("li");
+            li.className =
+                "rounded border border-ink-200 dark:border-ink-700 " +
+                (child ? "p-3" : "p-4");
+            li.dataset.id = collection.id;
+
+            const error = document.createElement("p");
+            error.className =
+                "k-error hidden mt-3 text-sm text-danger-600 dark:text-danger-400";
+            const note = document.createElement("span");
+            note.className = "k-note text-sm text-ink-500 dark:text-ink-400";
+
+            const fault = (message) => {
+                note.textContent = "";
+                error.textContent = message;
+                error.classList.remove("hidden");
+            };
+            const clear = () => {
+                error.textContent = "";
+                error.classList.add("hidden");
+            };
+
+            // Rename. Saves on blur, and Enter blurs, so there is no Save
+            // button to leave unpressed. `saved` is the last value the server
+            // confirmed: a rename that fails puts the input back to it, so the
+            // field never sits there showing a title nobody stored.
+            let saved = collection.title;
+            const title = document.createElement("input");
+            title.type = "text";
+            title.value = saved;
+            title.placeholder = child
+                ? "Untitled aircraft"
+                : "Untitled collection";
+            title.setAttribute(
+                "aria-label",
+                child ? "Aircraft name" : "Collection title",
+            );
+            title.className =
+                "k-title min-w-0 flex-1 rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 font-semibold px-3 py-2 outline-none focus:border-rust-500 dark:focus:border-rust-400 disabled:opacity-50";
+
+            title.addEventListener("blur", async () => {
+                const next = title.value.trim();
+                if (next === saved) return;
+                clear();
+                title.disabled = true;
+                note.textContent = "Saving...";
+                try {
+                    const updated = await patch(collection.id, { title: next });
+                    saved = typeof updated.title === "string" ? updated.title : next;
+                    title.value = saved;
+                    note.textContent = "Renamed.";
+                } catch (e) {
+                    title.value = saved;
+                    fault(e.message);
+                } finally {
+                    title.disabled = false;
+                }
+            });
+
+            title.addEventListener("keydown", (event) => {
+                if (event.key === "Enter") {
+                    event.preventDefault();
+                    title.blur();
+                } else if (event.key === "Escape") {
+                    title.value = saved;
+                    title.blur();
+                }
+            });
+
+            const head = document.createElement("div");
+            head.className = "flex flex-wrap items-center gap-3";
+            head.append(title, note);
+
+            const meta = document.createElement("p");
+            meta.className = "mt-2 text-sm text-ink-500 dark:text-ink-400";
+            meta.append(
+                document.createTextNode(`${clipCount(collection.clipCount)}, deleted in `),
+            );
+            const remaining = document.createElement("span");
+            remaining.className = "remaining";
+            remaining.dataset.expires = String(collection.expiresAt);
+            remaining.textContent = humanRemaining(collection.expiresAt);
+            meta.append(remaining, document.createTextNode("."));
+
+            li.append(head, meta);
+
+            // Visibility, on days only. An aircraft is reached through the day
+            // holding it, so the choice that matters is made once, on the day.
+            if (!child) {
+                let visibility = collection.visibility;
+                const radios = [];
+
+                const choices = document.createElement("div");
+                choices.className = "mt-3 flex flex-wrap items-center gap-4";
+
+                const setVisibility = async (next) => {
+                    if (next === visibility) return;
+                    clear();
+                    for (const radio of radios) radio.disabled = true;
+                    note.textContent = "Saving...";
+                    try {
+                        const updated = await patch(collection.id, {
+                            visibility: next,
+                        });
+                        visibility =
+                            typeof updated.visibility === "string"
+                                ? updated.visibility
+                                : next;
+                        note.textContent =
+                            visibility === "listed"
+                                ? "On your profile."
+                                : "Link only.";
+                    } catch (e) {
+                        fault(e.message);
+                    } finally {
+                        // Whatever happened, the radios end up showing what the
+                        // server holds, not what was clicked.
+                        for (const radio of radios) {
+                            radio.disabled = false;
+                            radio.checked = radio.value === visibility;
+                        }
+                    }
+                };
+
+                for (const value of ["listed", "unlisted"]) {
+                    const label = document.createElement("label");
+                    label.className =
+                        "inline-flex items-center gap-2 text-sm text-ink-700 dark:text-ink-300 cursor-pointer";
+                    const radio = document.createElement("input");
+                    radio.type = "radio";
+                    radio.name = `visibility-${collection.id}`;
+                    radio.value = value;
+                    radio.checked = visibility === value;
+                    radio.className = "k-visibility accent-rust-600";
+                    radio.addEventListener("change", () => setVisibility(value));
+                    radios.push(radio);
+                    label.append(
+                        radio,
+                        document.createTextNode(
+                            value === "listed" ? "Listed" : "Unlisted",
+                        ),
+                    );
+                    choices.append(label);
+                }
+
+                const explain = document.createElement("p");
+                explain.className =
+                    "mt-2 text-sm text-ink-500 dark:text-ink-400";
+                explain.textContent =
+                    "Listed means it appears on your profile at /pilots, where other club members can browse it. Unlisted means the link is the only way in.";
+
+                li.append(choices, explain);
+            }
+
+            // Delete, behind a confirmation that says what goes with it.
+            const actions = document.createElement("div");
+            actions.className = "mt-3 flex flex-wrap items-center gap-4";
+
+            const link = document.createElement("a");
+            link.href = `/k/${collection.id}`;
+            link.className =
+                "k-link text-sm font-semibold text-rust-600 dark:text-rust-400 hover:underline underline-offset-2";
+            link.textContent = `/k/${collection.id}`;
+
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className =
+                "k-delete ml-auto rounded border border-danger-300 dark:border-danger-800 text-danger-700 dark:text-danger-400 hover:border-danger-500 font-semibold text-sm px-4 py-2 transition cursor-pointer disabled:opacity-50";
+            remove.textContent = "Delete";
+
+            const confirm = document.createElement("div");
+            confirm.className =
+                "k-confirm hidden mt-3 rounded border border-danger-300 dark:border-danger-900 bg-danger-50 dark:bg-danger-950 p-3";
+
+            const warning = document.createElement("p");
+            warning.className = "text-sm text-danger-700 dark:text-danger-300";
+            warning.textContent = child
+                ? "This deletes the clips in this aircraft too. It cannot be undone."
+                : "This deletes the clips in this collection too, and its aircraft with them. It cannot be undone.";
+
+            const yes = document.createElement("button");
+            yes.type = "button";
+            yes.className =
+                "k-confirm-delete rounded bg-danger-600 hover:bg-danger-700 text-white font-semibold text-sm px-4 py-2 transition cursor-pointer disabled:opacity-50";
+            yes.textContent = "Delete it and its clips";
+
+            const no = document.createElement("button");
+            no.type = "button";
+            no.className =
+                "k-confirm-cancel rounded border border-ink-300 dark:border-ink-600 hover:border-rust-500 dark:hover:border-rust-400 font-semibold text-sm px-4 py-2 transition cursor-pointer disabled:opacity-50";
+            no.textContent = "Keep it";
+
+            const buttons = document.createElement("div");
+            buttons.className = "mt-3 flex flex-wrap items-center gap-3";
+            buttons.append(yes, no);
+            confirm.append(warning, buttons);
+
+            remove.addEventListener("click", () => {
+                clear();
+                show(confirm, true);
+                show(remove, false);
+                yes.focus();
+            });
+
+            no.addEventListener("click", () => {
+                show(confirm, false);
+                show(remove, true);
+                remove.focus();
+            });
+
+            yes.addEventListener("click", async () => {
+                clear();
+                yes.disabled = true;
+                no.disabled = true;
+                yes.textContent = "Deleting...";
+                try {
+                    await destroy(collection.id);
+                    li.remove();
+                    onRemove();
+                } catch (e) {
+                    fault(e.message);
+                    yes.disabled = false;
+                    no.disabled = false;
+                    yes.textContent = "Delete it and its clips";
+                    show(confirm, false);
+                    show(remove, true);
+                }
+            });
+
+            actions.append(link, remove);
+            li.append(actions, confirm, error);
+
+            // Aircraft, nested under their day. Each one is an ordinary row
+            // with its own rename and its own delete, because it is an ordinary
+            // collection with its own /k/ link.
+            const kids = collection.children || [];
+            if (!child && kids.length) {
+                const heading = document.createElement("p");
+                heading.className =
+                    "mt-4 text-sm font-semibold text-ink-700 dark:text-ink-300";
+                heading.textContent =
+                    kids.length === 1 ? "1 aircraft" : `${kids.length} aircraft`;
+
+                const nest = document.createElement("ul");
+                nest.className =
+                    "mt-2 space-y-2 border-l border-ink-200 dark:border-ink-700 pl-4";
+
+                const gone = () => {
+                    if (!nest.children.length) {
+                        heading.remove();
+                        nest.remove();
+                    }
+                };
+                for (const kid of kids) nest.append(buildRow(kid, true, gone));
+
+                li.append(heading, nest);
+            }
+
+            return li;
+        }
+
+        function render(collections) {
+            show(status, false);
+            if (!collections.length) {
+                show(empty, true);
+                return;
+            }
+            const done = () => {
+                if (!list.children.length) {
+                    show(list, false);
+                    show(empty, true);
+                }
+            };
+            for (const collection of collections) {
+                list.append(buildRow(collection, false, done));
+            }
+            show(list, true);
+        }
+
+        // The counts were rendered once. A page left open on a phone overnight
+        // would otherwise still claim three days on a collection with hours
+        // left. Re-queried each tick, because rows come and go under it.
+        setInterval(() => {
+            for (const span of list.querySelectorAll(".remaining")) {
+                span.textContent = humanRemaining(Number(span.dataset.expires));
+            }
+        }, 30000);
+
+        (async () => {
+            try {
+                const res = await fetch("/api/me/collections", {
+                    headers: { accept: "application/json" },
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    throw new Error(
+                        data.error || "Could not load your collections.",
+                    );
+                }
+                render(data.collections || []);
+            } catch (e) {
+                show(status, false);
+                failure.textContent = e.message;
+                show(failure, true);
+            }
+        })();
+    }
+</script>
+
+<script>
+    // The pilot's own hangar: the craft they keep a Betaflight configuration
+    // for. Built here rather than server rendered for the same reason the
+    // collections list above is: every control on it writes, and a page that
+    // rendered the rows and then reconciled them against the API would be two
+    // sources of truth for one list.
+    //
+    // Nothing on this page redacts anything. The dump is sent as typed and the
+    // server strips the secrets before it stores them, which is deliberate:
+    // this file runs in a browser the member controls, so redaction here would
+    // be a suggestion. See src/lib/hangar/redact.ts.
+    const craftList = document.getElementById("craft");
+    const craftStatus = document.getElementById("craft-status");
+    const craftFailure = document.getElementById("craft-error");
+    const craftEmpty = document.getElementById("craft-empty");
+    const craftForm = document.getElementById("craft-form");
+
+    if (craftList && craftStatus && craftFailure && craftEmpty && craftForm) {
+        const show = (el, on) => el.classList.toggle("hidden", !on);
+        const nameField = document.getElementById("craft-name");
+        const dumpField = document.getElementById("craft-dump");
+        const storeButton = document.getElementById("craft-store");
+        const formNote = document.getElementById("craft-note");
+        const formError = document.getElementById("craft-form-error");
+
+        const when = (ms) =>
+            new Date(ms).toLocaleDateString(undefined, {
+                year: "numeric",
+                month: "short",
+                day: "numeric",
+            });
+
+        async function api(path, options) {
+            const res = await fetch(path, options);
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || "That did not work.");
+            return data;
+        }
+
+        /**
+         * One craft. Every piece of member-typed text goes in with
+         * `textContent`, never as markup, because the name is theirs and comes
+         * back from the database exactly as they typed it.
+         */
+        function buildCraft(craft) {
+            const li = document.createElement("li");
+            li.className =
+                "rounded border border-ink-200 dark:border-ink-700 p-4";
+            li.dataset.id = craft.id;
+
+            const name = document.createElement("p");
+            name.className =
+                "font-semibold text-ink-900 dark:text-ink-100";
+            name.textContent = craft.name;
+
+            const meta = document.createElement("p");
+            meta.className = "mt-1 text-sm text-ink-500 dark:text-ink-400";
+            const revisions =
+                craft.revisions === 1 ? "1 version" : `${craft.revisions} versions`;
+            meta.textContent = craft.lastCapturedAt
+                ? `${craft.boardName || "unknown board"}, ${revisions}, last stored ${when(craft.lastCapturedAt)}`
+                : `${craft.boardName || "unknown board"}, nothing stored yet`;
+
+            const error = document.createElement("p");
+            error.className =
+                "hidden mt-3 text-sm text-danger-600 dark:text-danger-400";
+            const fault = (message) => {
+                error.textContent = message;
+                show(error, true);
+            };
+
+            const actions = document.createElement("div");
+            actions.className = "mt-3 flex flex-wrap items-center gap-3";
+
+            // Getting it back is the point of the whole feature, so it is one
+            // button and it hands over a file, not a wall of text on screen.
+            const download = document.createElement("button");
+            download.type = "button";
+            download.className =
+                "rounded border border-ink-300 dark:border-ink-600 hover:border-rust-500 dark:hover:border-rust-400 font-semibold text-sm px-4 py-2 transition cursor-pointer disabled:opacity-50";
+            download.textContent = "Download the latest";
+            download.disabled = craft.revisions === 0;
+            download.addEventListener("click", async () => {
+                show(error, false);
+                download.disabled = true;
+                try {
+                    const data = await api(
+                        `/api/hangar/craft/${craft.id}?config=latest`,
+                        { headers: { accept: "application/json" } },
+                    );
+                    const blob = new Blob([data.config.dump], {
+                        type: "text/plain",
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement("a");
+                    link.href = url;
+                    link.download = `${craft.name.replace(/[^A-Za-z0-9._-]+/g, "-")}-dump.txt`;
+                    link.click();
+                    URL.revokeObjectURL(url);
+                } catch (e) {
+                    fault(e.message);
+                } finally {
+                    download.disabled = false;
+                }
+            });
+
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className =
+                "ml-auto rounded border border-danger-300 dark:border-danger-800 text-danger-700 dark:text-danger-400 hover:border-danger-500 font-semibold text-sm px-4 py-2 transition cursor-pointer disabled:opacity-50";
+            remove.textContent = "Delete";
+            remove.addEventListener("click", async () => {
+                show(error, false);
+                remove.disabled = true;
+                remove.textContent = "Deleting...";
+                try {
+                    await api(`/api/hangar/craft/${craft.id}`, {
+                        method: "DELETE",
+                    });
+                    li.remove();
+                    if (!craftList.children.length) {
+                        show(craftList, false);
+                        show(craftEmpty, true);
+                    }
+                } catch (e) {
+                    fault(e.message);
+                    remove.disabled = false;
+                    remove.textContent = "Delete";
+                }
+            });
+
+            actions.append(download, remove);
+            li.append(name, meta, actions, error);
+            return li;
+        }
+
+        function renderCraft(craft) {
+            craftList.replaceChildren();
+            show(craftStatus, false);
+            if (!craft.length) {
+                show(craftList, false);
+                show(craftEmpty, true);
+                return;
+            }
+            show(craftEmpty, false);
+            for (const one of craft) craftList.append(buildCraft(one));
+            show(craftList, true);
+        }
+
+        async function load() {
+            const data = await api("/api/hangar/craft", {
+                headers: { accept: "application/json" },
+            });
+            renderCraft(data.craft || []);
+        }
+
+        craftForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            show(formError, false);
+            storeButton.disabled = true;
+            formNote.textContent = "Storing...";
+            try {
+                const data = await api("/api/hangar/craft", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({
+                        name: nameField.value,
+                        dump: dumpField.value,
+                    }),
+                });
+                // The server says what it masked. Repeating it back is the
+                // point: a member should be told what was removed rather than
+                // asked to take it on trust.
+                const masked = (data.config?.redacted || []).join(", ");
+                formNote.textContent = data.changed
+                    ? masked
+                        ? `Stored. Stripped: ${masked}.`
+                        : "Stored."
+                    : "No change since the last one you stored.";
+                dumpField.value = "";
+                await load();
+            } catch (e) {
+                formNote.textContent = "";
+                formError.textContent = e.message;
+                show(formError, true);
+            } finally {
+                storeButton.disabled = false;
+            }
+        });
+
+        load().catch((e) => {
+            show(craftStatus, false);
+            craftFailure.textContent = e.message;
+            show(craftFailure, true);
+        });
+    }
+</script>

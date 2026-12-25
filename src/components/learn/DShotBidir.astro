@@ -1,0 +1,297 @@
+---
+/**
+ * Figure three on /learn/dshot: bidirectional DShot, the ESC answering back.
+ *
+ * Two halves. The timeline shows one exchange (command, turnaround, reply)
+ * against the time one flight loop gets at 8 kHz, which is the whole reason
+ * the speed setting stops being a free choice once bidirectional is on. The
+ * lower half follows a motor speed from the ESC's measurement, through the 12
+ * bits it actually sends, to the notches the RPM filter puts in the gyro
+ * spectrum.
+ *
+ * Numbers come from `src/lib/learn/dshot.mjs`. The spectrum is a sketch, not
+ * a log: the peaks sit where a motor at that speed really puts them, but their
+ * heights are drawn, not measured, and the caption says so.
+ */
+import Figure from "./Figure.astro";
+import {
+    encodePeriod,
+    erpmPeriodMicros,
+    exchangeMicros,
+    replyWord,
+    bits,
+} from "../../lib/learn/dshot.mjs";
+
+const startRpm = 24000;
+const startPairs = 7;
+const startPeriod = erpmPeriodMicros(startRpm, startPairs);
+const startReply = bits(replyWord(encodePeriod(startPeriod).word12));
+const ex = exchangeMicros(600);
+const startEnc = encodePeriod(startPeriod);
+
+// Timeline: 0..160 µs over 40..1160 units.
+const TX = (us: number) => 40 + (us / 160) * 1120;
+---
+
+<Figure
+    label="Bidirectional DShot"
+    caption="Top: one command and one reply inside a single 8 kHz loop. Bottom: the ESC's answer becomes notch filters that sit on the motor noise and move with it. Peak heights are illustrative; their positions are not."
+>
+    <dshot-bidir class="block">
+        {/* --- one exchange against the loop ---------------------------------- */}
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h3 class="osd text-ink-400">One exchange</h3>
+            <div class="flex rounded-lg ring-1 ring-ink-700 overflow-hidden" role="group" aria-label="DShot speed">
+                {
+                    [300, 600].map((s) => (
+                        <button
+                            type="button"
+                            data-speed={s}
+                            aria-pressed={s === 600 ? "true" : "false"}
+                            class="osd uppercase px-3 py-2 text-ink-300 aria-pressed:bg-rust-600 aria-pressed:text-white hover:bg-ink-800 aria-pressed:hover:bg-rust-600"
+                        >
+                            DShot{s}
+                        </button>
+                    ))
+                }
+            </div>
+        </div>
+
+        <div class="mt-4 -mx-5 px-5 overflow-x-auto"><svg class="w-full min-w-[600px] h-auto" viewBox="0 0 1200 150" role="img" aria-label="Timeline of a command frame, a turnaround gap and a reply frame, compared with a 125 microsecond loop.">
+            <rect x={TX(0)} y="20" width={TX(125) - TX(0)} height="70" fill="var(--color-ink-900)" stroke="var(--color-ink-700)" />
+            <text x={TX(125)} y="14" text-anchor="end" class="osd" font-size="22" fill="var(--color-ink-400)" style="text-transform:none">8 KHZ LOOP, 125 µs</text>
+            <rect data-el="segCmd" x={TX(0)} y="34" width={TX(ex.command) - TX(0)} height="42" rx="4" fill="var(--color-rust-500)" />
+            <rect data-el="segGap" x={TX(ex.command)} y="34" width={TX(ex.command + ex.turnaround) - TX(ex.command)} height="42" fill="none" stroke="var(--color-ink-500)" stroke-dasharray="6 6" />
+            <rect data-el="segReply" x={TX(ex.command + ex.turnaround)} y="34" width={TX(ex.total) - TX(ex.command + ex.turnaround)} height="42" rx="4" fill="var(--color-signal-400)" />
+            <line data-el="sweep" x1={TX(0)} x2={TX(0)} y1="24" y2="86" stroke="var(--color-bone)" stroke-width="3" opacity="0" />
+            <g class="osd" font-size="22">
+                <text data-el="lblCmd" x={(TX(0) + TX(ex.command)) / 2} y="114" text-anchor="middle" fill="var(--color-rust-300)">FC → ESC</text>
+                <text data-el="lblGap" x={(TX(ex.command) + TX(ex.command + ex.turnaround)) / 2} y="114" text-anchor="middle" fill="var(--color-ink-400)">Turn</text>
+                <text data-el="lblReply" x={(TX(ex.command + ex.turnaround) + TX(ex.total)) / 2} y="114" text-anchor="middle" fill="var(--color-signal-300)">ESC → FC</text>
+            </g>
+            <text x={TX(0)} y="144" class="osd" font-size="22" fill="var(--color-ink-500)">0</text>
+            <text x={TX(160)} y="144" text-anchor="end" class="osd" font-size="22" fill="var(--color-ink-500)" style="text-transform:none">160 µs</text>
+        </svg></div>
+        <p class="text-ink-200" data-el="budget" aria-live="polite">
+            The whole exchange takes {ex.total.toFixed(1)} µs, which leaves {(125 - ex.total).toFixed(1)} µs of the loop.
+        </p>
+
+        <hr class="my-7 border-ink-800" />
+
+        {/* --- what the ESC says, and what the FC does with it --------------- */}
+        <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <label class="block grow min-w-56">
+                <span class="osd text-ink-400">Motor speed</span>
+                <input data-el="rpm" type="range" min="3000" max="45000" step="100" value={startRpm} class="mt-2 block w-full accent-rust-500" />
+            </label>
+            <label class="osd text-ink-400 flex items-center gap-2">
+                <span class="uppercase">Magnets</span>
+                <select data-el="poles" class="uppercase bg-ink-900 text-bone ring-1 ring-ink-700 rounded px-2 py-1">
+                    <option value="6">12</option>
+                    <option value="7" selected>14</option>
+                </select>
+            </label>
+        </div>
+
+        <dl class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3 osd">
+            <div><dt class="text-ink-500">RPM</dt><dd class="text-bone text-sm" data-el="rpmOut">{startRpm.toLocaleString("en-US")}</dd></div>
+            <div><dt class="text-ink-500">Electrical RPM</dt><dd class="text-bone text-sm" data-el="erpm">{(startRpm * startPairs).toLocaleString("en-US")}</dd></div>
+            <div><dt class="text-ink-500">Period sent</dt><dd class="text-bone text-sm normal-case" data-el="period">{startPeriod} µs</dd></div>
+            <div><dt class="text-ink-500">Mantissa, shift</dt><dd class="text-bone text-sm" data-el="enc">{startEnc.mantissa}, {startEnc.shift}</dd></div>
+        </dl>
+
+        <div class="mt-4 grid grid-cols-16 gap-0.5" aria-label="The 16 bits of the reply before GCR encoding">
+            {
+                startReply.map((b, i) => (
+                    <span
+                        data-cell={i}
+                        class:list={[
+                            "font-mono text-sm font-semibold text-center rounded py-2 bg-ink-900 ring-1 ring-inset ring-ink-800",
+                            i < 3 ? "text-bone" : i < 12 ? "text-rust-300" : "text-signal-300",
+                        ]}
+                    >
+                        {b}
+                    </span>
+                ))
+            }
+        </div>
+        <div class="mt-1 grid grid-cols-16 gap-0.5 osd text-[0.6rem]" aria-hidden="true">
+            <span class="col-span-3 text-bone border-t-2 border-bone pt-1">Shift</span>
+            <span class="col-span-9 text-rust-400 border-t-2 border-rust-500 pt-1">Mantissa</span>
+            <span class="col-span-4 text-signal-300 border-t-2 border-signal-400 pt-1">CRC</span>
+        </div>
+
+        <h3 class="mt-7 osd text-ink-400">Gyro noise and the RPM filter</h3>
+        <div class="mt-3 -mx-5 px-5 overflow-x-auto"><svg class="w-full min-w-[600px] h-auto" viewBox="0 0 1200 220" role="img" aria-label="A gyro noise spectrum with peaks at the motor's first three harmonics and a notch filter centred on each.">
+            <g stroke="var(--color-ink-800)">
+                {[0, 500, 1000, 1500, 2000, 2500].map((hz) => <line x1={40 + hz * 0.448} x2={40 + hz * 0.448} y1="10" y2="170" />)}
+            </g>
+            <g class="osd" font-size="22" fill="var(--color-ink-500)">
+                {[0, 500, 1000, 1500, 2000, 2500].map((hz) => <text x={40 + hz * 0.448} y="196" text-anchor="middle">{hz}</text>)}
+            </g>
+            <text x="1160" y="216" text-anchor="end" class="osd" font-size="16" fill="var(--color-ink-500)">Hz</text>
+            <path data-el="spectrum" d="" fill="var(--color-rust-950)" stroke="var(--color-rust-400)" stroke-width="2.5" />
+            <g data-el="notches"></g>
+        </svg></div>
+        <p class="osd text-bone" data-el="notchOut" aria-live="polite"></p>
+
+        <div class="mt-5">
+            <button type="button" data-el="play" class="osd uppercase rounded-lg px-4 py-2 bg-ink-800 text-bone hover:bg-ink-700">Pause</button>
+        </div>
+    </dshot-bidir>
+</Figure>
+
+<script>
+    import {
+        bits,
+        decodePeriod,
+        encodePeriod,
+        erpmPeriodMicros,
+        exchangeMicros,
+        replyWord,
+        rpmFromPeriod,
+    } from "../../lib/learn/dshot.mjs";
+
+    const TX = (us: number) => 40 + (us / 160) * 1120;
+    const HZ = (hz: number) => 40 + hz * 0.448;
+    const BASE = 170;
+    const SWEEP_MS = 2400;
+
+    class DShotBidirFigure extends HTMLElement {
+        speed = 600;
+        playing = false;
+        visible = false;
+        raf = 0;
+        t0 = 0;
+        drift = 0;
+
+        connectedCallback() {
+            const $ = (k: string) => this.querySelector(`[data-el="${k}"]`) as HTMLElement;
+            const rpm = $("rpm") as HTMLInputElement;
+            const poles = $("poles") as HTMLSelectElement;
+            const cells = [...this.querySelectorAll<HTMLElement>("[data-cell]")];
+            const speedButtons = [...this.querySelectorAll<HTMLButtonElement>("[data-speed]")];
+            const set = (el: string, attrs: Record<string, number | string>) =>
+                Object.entries(attrs).forEach(([k, v]) => $(el).setAttribute(k, String(v)));
+
+            const renderTimeline = () => {
+                const ex = exchangeMicros(this.speed);
+                const a = ex.command;
+                const b = a + ex.turnaround;
+                set("segCmd", { width: TX(a) - TX(0) });
+                set("segGap", { x: TX(a), width: TX(b) - TX(a) });
+                set("segReply", { x: TX(b), width: TX(Math.min(ex.total, 160)) - TX(b) });
+                set("lblCmd", { x: (TX(0) + TX(a)) / 2 });
+                set("lblGap", { x: (TX(a) + TX(b)) / 2 });
+                set("lblReply", { x: (TX(b) + TX(Math.min(ex.total, 160))) / 2 });
+                const spare = 125 - ex.total;
+                $("budget").textContent =
+                    spare >= 0
+                        ? `The whole exchange takes ${ex.total.toFixed(1)} µs, which leaves ${spare.toFixed(1)} µs of the loop.`
+                        : `The whole exchange takes ${ex.total.toFixed(1)} µs, ${(-spare).toFixed(1)} µs longer than the loop it has to fit in.`;
+                $("budget").classList.toggle("text-danger-400", spare < 0);
+                $("budget").classList.toggle("text-ink-200", spare >= 0);
+            };
+
+            const renderMotor = (r: number) => {
+                const pairs = Number(poles.value);
+                const period = erpmPeriodMicros(r, pairs);
+                const { shift, mantissa, word12 } = encodePeriod(period);
+                const reply = bits(replyWord(word12));
+                cells.forEach((c, i) => (c.textContent = String(reply[i])));
+                $("rpmOut").textContent = Math.round(r).toLocaleString("en-US");
+                $("erpm").textContent = Math.round(r * pairs).toLocaleString("en-US");
+                $("period").textContent = `${period} µs`;
+                $("enc").textContent = `${mantissa}, ${shift}`;
+
+                // What the FC hears back, which is what the filter is set from.
+                const heard = rpmFromPeriod(decodePeriod(word12), pairs);
+                const f1 = heard / 60;
+                const harmonics = [f1, f1 * 2, f1 * 3];
+
+                // Spectrum: a low floor plus a peak per harmonic, falling off.
+                let d = `M40 ${BASE}`;
+                for (let hz = 0; hz <= 2500; hz += 10) {
+                    let y = 8 + 6 * Math.sin(hz / 37) + 4 * Math.sin(hz / 13);
+                    harmonics.forEach((h, n) => {
+                        const height = [120, 70, 42][n];
+                        y += height * Math.exp(-((hz - h) ** 2) / (2 * 28 ** 2));
+                    });
+                    d += ` L${HZ(hz)} ${BASE - y}`;
+                }
+                $("spectrum").setAttribute("d", `${d} L${HZ(2500)} ${BASE} Z`);
+
+                $("notches").innerHTML = harmonics
+                    .filter((h) => h < 2500)
+                    .map(
+                        (h) =>
+                            `<path d="M${HZ(h) - 26} 18 Q${HZ(h)} 18 ${HZ(h)} 168 Q${HZ(h)} 18 ${HZ(h) + 26} 18" fill="none" stroke="var(--color-signal-300)" stroke-width="2.5"/>`,
+                    )
+                    .join("");
+                $("notchOut").textContent = `Notches at ${harmonics
+                    .map((h) => `${Math.round(h)} Hz`)
+                    .join(", ")}`;
+            };
+
+            const frameLoop = (now: number) => {
+                if (!this.t0) this.t0 = now;
+                const p = ((now - this.t0) % SWEEP_MS) / SWEEP_MS;
+                const ex = exchangeMicros(this.speed);
+                const us = p * 160;
+                set("sweep", { x1: TX(us), x2: TX(us), opacity: us <= ex.total ? 1 : 0.25 });
+
+                // The motor wanders through a punch-out and back so the notches
+                // can be seen following it, which is the point of the figure.
+                this.drift += 0.004;
+                const base = Number(rpm.value);
+                const wobble = base * 0.18 * Math.sin(this.drift);
+                renderMotor(Math.max(3000, base + wobble));
+                this.raf = requestAnimationFrame(frameLoop);
+            };
+
+            const stop = () => cancelAnimationFrame(this.raf);
+            const start = () => {
+                stop();
+                if (this.playing && this.visible) this.raf = requestAnimationFrame(frameLoop);
+            };
+            const setPlaying = (on: boolean) => {
+                this.playing = on;
+                $("play").textContent = on ? "Pause" : "Play";
+                if (!on) {
+                    set("sweep", { opacity: 0 });
+                    renderMotor(Number(rpm.value));
+                }
+                start();
+            };
+
+            speedButtons.forEach((btn) =>
+                btn.addEventListener("click", () => {
+                    this.speed = Number(btn.dataset.speed);
+                    speedButtons.forEach((o) => o.setAttribute("aria-pressed", String(o === btn)));
+                    renderTimeline();
+                }),
+            );
+            rpm.addEventListener("input", () => {
+                this.drift = 0;
+                renderMotor(Number(rpm.value));
+            });
+            poles.addEventListener("change", () => renderMotor(Number(rpm.value)));
+            $("play").addEventListener("click", () => setPlaying(!this.playing));
+            new IntersectionObserver(([entry]) => {
+                this.visible = entry.isIntersecting;
+                start();
+            }).observe(this);
+
+            renderTimeline();
+            renderMotor(Number(rpm.value));
+            const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            setPlaying(!reduce);
+        }
+
+        disconnectedCallback() {
+            cancelAnimationFrame(this.raf);
+        }
+    }
+
+    customElements.define("dshot-bidir", DShotBidirFigure);
+</script>

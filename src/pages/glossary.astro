@@ -1,0 +1,349 @@
+---
+import Layout from "../components/Layout.astro";
+import {
+    categories,
+    glossary,
+    hiddenTerm,
+    type GlossaryTerm,
+} from "../data/glossary";
+import { slugify } from "../lib/slugify";
+
+/**
+ * The glossary is grouped by category, not by letter.
+ *
+ * A-Z was the obvious spine and the wrong one. It filed Acro Mode next to AIO,
+ * which have nothing in common but a first letter, and it needed a 27 key
+ * letter index where two thirds of the keys were dead. Nobody looks a term up
+ * knowing it begins with L; they look it up knowing somebody handed them a
+ * battery with a number on it. `categories` in src/data/glossary.ts owns the
+ * reading order and argues for it.
+ *
+ * The chips filter in place rather than jumping to an anchor. At 58 terms the
+ * whole page is three screens, so a jump link mostly moved the scrollbar;
+ * filtering answers "show me the battery words", which is the question people
+ * actually have.
+ */
+
+// SEO meta stays literal: it feeds a search result, not a reader.
+const description =
+    "Definitions for the FPV drone terms you'll hear around Prop Culture, grouped by airframe, battery, radio link, flight modes, tuning, and club slang.";
+
+const byTerm = (a: GlossaryTerm, b: GlossaryTerm) =>
+    a.term.localeCompare(b.term, "en", { sensitivity: "base" });
+
+/** Category order comes from the data; terms inside one are alphabetical,
+    because that part of the page really is lookup. */
+const sections = categories.map((category) => ({
+    ...category,
+    key: slugify(category.name),
+    terms: glossary.filter((t) => t.category === category.name).sort(byTerm),
+}));
+
+// A term left out of `categories` would silently vanish from the page, so fail
+// the build instead. This is the one way the two files can drift.
+const placed = sections.reduce((n, s) => n + s.terms.length, 0);
+if (placed !== glossary.length) {
+    const known = new Set(categories.map((c) => c.name));
+    const orphans = glossary
+        .filter((t) => !known.has(t.category))
+        .map((t) => `${t.term} (${t.category})`);
+    throw new Error(
+        `glossary: ${glossary.length - placed} term(s) have a category that is not in \`categories\`: ${orphans.join(", ")}`,
+    );
+}
+
+const termId = (entry: GlossaryTerm) => slugify(entry.term);
+
+/** Everything the client-side search looks at, lowercased once at build time.
+    The category's own aliases come in too, so "tune" reaches all of Tuning. */
+const categoryAliases = new Map(
+    categories.map((c) => [c.name, (c.aliases ?? []).join(" ")]),
+);
+
+const searchString = (entry: GlossaryTerm) =>
+    [
+        entry.term,
+        entry.category,
+        categoryAliases.get(entry.category) ?? "",
+        entry.definition,
+        ...(entry.aliases ?? []),
+    ]
+        .join(" ")
+        .toLowerCase();
+
+const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "DefinedTermSet",
+    name: "Prop Culture FPV Glossary",
+    description,
+    hasDefinedTerm: [...glossary].sort(byTerm).map((entry) => ({
+        "@type": "DefinedTerm",
+        name: entry.term,
+        description: entry.definition,
+        inDefinedTermSet: "https://propculturefpv.com/glossary",
+        url: `https://propculturefpv.com/glossary#${termId(entry)}`,
+    })),
+};
+---
+
+<Layout title="Glossary" description={description}>
+    <script
+        type="application/ld+json"
+        slot="structured-data"
+        set:html={JSON.stringify(structuredData)}
+    />
+
+    <div
+        x-data={`{
+        q: '',
+        cat: 'all',
+        total: ${glossary.length},
+        get needle() { return this.q.trim().toLowerCase(); },
+        /* Find The Signal: the hidden term. Its tokens come from the data
+           file, and hiddenHit is deliberately kept out of hit, shown and
+           sectionHit, so the counts and the category chips never learn that
+           it exists. See the card lower down this page. */
+        hiddenTokens: ${JSON.stringify(hiddenTerm.tokens)},
+        get hiddenHit() {
+            const n = this.needle;
+            return n.length >= 3 && this.hiddenTokens.some((t) => t.startsWith(n));
+        },
+        hit(el) {
+            return (this.cat === 'all' || el.dataset.cat === this.cat)
+                && (this.needle === '' || el.dataset.search.includes(this.needle));
+        },
+        sectionHit(el) {
+            return Array.from(el.querySelectorAll('[data-search]')).some((n) => this.hit(n));
+        },
+        get shown() {
+            return Array.from(this.$root.querySelectorAll('[data-search]'))
+                .filter((n) => this.hit(n)).length;
+        },
+        reset() {
+            this.q = '';
+            this.cat = 'all';
+        },
+    }`}
+    >
+        <section class="bg-ink-900 text-white">
+            <div class="max-w-4xl mx-auto px-6 py-20">
+                <p class="kicker text-rust-400">Glossary</p>
+                <h1
+                    class="mt-3 text-4xl md:text-5xl xl:text-6xl font-bold leading-tight"
+                >
+                    FPV Terms, Defined.
+                </h1>
+                <div class="mt-6 space-y-4 text-lg text-ink-300">
+                    <p>
+                        FPV talks fast and defines nothing. Somebody will hand
+                        you a 4S pack, mention that the VTX is on band F, tell
+                        you to fly it in Acro, and then wait.
+                    </p>
+                    <p>
+                        So here's the vocabulary, grouped the way the quad
+                        itself is: the words you'll hear at the field, the kinds
+                        of flying, then the airframe, the pack, the two radio
+                        links, flying it, and tuning it. Search it when you've
+                        got a term, or open a section and read it through when
+                        you'd rather know what you're looking at.
+                    </p>
+                </div>
+
+                <div class="mt-8">
+                    <label for="glossary-search" class="sr-only">
+                        Search the glossary
+                    </label>
+                    <input
+                        id="glossary-search"
+                        type="search"
+                        x-model="q"
+                        autocomplete="off"
+                        placeholder="Search terms (try ELRS, battery, tune)"
+                        class="w-full rounded-xl bg-ink-800 border border-ink-700 px-4 py-3 text-white placeholder:text-ink-500 focus:outline-none focus:ring-2 focus:ring-rust-500"
+                    />
+                </div>
+
+                <div
+                    role="group"
+                    aria-label="Filter by category"
+                    class="mt-5 flex flex-wrap gap-2"
+                >
+                    <button
+                        type="button"
+                        @click="cat = 'all'"
+                        :aria-pressed="cat === 'all'"
+                        :class="cat === 'all'
+                            ? 'bg-rust-500 text-white hover:bg-rust-600'
+                            : 'bg-ink-800 text-ink-200 hover:bg-ink-700'"
+                        class="osd cursor-pointer rounded-md px-3 py-2 transition"
+                    >
+                        All
+                    </button>
+                    {
+                        sections.map((section) => (
+                            <button
+                                type="button"
+                                x-on:click={`cat = '${section.name}'`}
+                                x-bind:aria-pressed={`cat === '${section.name}'`}
+                                x-bind:class={`cat === '${section.name}'
+                                    ? 'bg-rust-500 text-white hover:bg-rust-600'
+                                    : 'bg-ink-800 text-ink-200 hover:bg-ink-700'`}
+                                class="osd cursor-pointer rounded-md px-3 py-2 transition"
+                            >
+                                {section.name}
+                                <span class="ml-1.5 opacity-60">
+                                    {section.terms.length}
+                                </span>
+                            </button>
+                        ))
+                    }
+                </div>
+
+                {/* A real count off a real list, which is the only thing the
+                    OSD grammar is allowed to carry. */}
+                <p
+                    class="osd mt-5 text-ink-400"
+                    aria-live="polite"
+                    x-text="shown === total
+                        ? total + ' terms'
+                        : 'showing ' + shown + ' of ' + total"
+                >
+                    {glossary.length} terms
+                </p>
+            </div>
+        </section>
+
+        <section
+            class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20"
+        >
+            <div class="max-w-4xl mx-auto px-6">
+                {/* `&& !hiddenHit` because the hidden term matches words no
+                real entry carries, so finding it drops `shown` to zero: the
+                reward for a successful search would otherwise arrive under a
+                paragraph telling the reader that nothing here matches. */}
+                <div x-show="shown === 0 && !hiddenHit" x-cloak class="text-lg">
+                    <p class="text-ink-700 dark:text-ink-300">
+                        Nothing here matches that yet.
+                        <button
+                            type="button"
+                            @click="reset()"
+                            class="cursor-pointer text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4"
+                        >
+                            Clear the filters
+                        </button>
+                        and try a shorter word, or
+                        <a
+                            href="https://discord.gg/tNTTPzkrra"
+                            class="text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4"
+                            >ask in Discord</a
+                        >, where somebody will know it.
+                    </p>
+                </div>
+
+                {/* The term that is not on the page.
+
+                Styled as a transmission rather than as a glossary row, so
+                there is no doubt it came from somewhere else: mono label, a
+                dotted rust edge, and the band it arrived on. It sits above
+                the sections and not inside one, because it belongs to no
+                category and `sectionHit` must never see it.
+
+                `x-effect` claims the beacon the first moment the card is
+                shown. `window.pc.found` is idempotent and the stub queues
+                anything that arrives before the hunt's module has loaded, so
+                re-running on every keystroke is harmless. */}
+                <div
+                    x-show="hiddenHit"
+                    x-cloak
+                    x-effect="hiddenHit && window.pc?.found('foxhunt')"
+                    class="mb-16 rounded-xl border border-dashed border-rust-500/60 bg-white p-6 dark:bg-ink-900"
+                >
+                    <p class="osd flex flex-wrap items-center gap-x-3 gap-y-1 text-rust-600 dark:text-rust-400">
+                        <span
+                            aria-hidden="true"
+                            class="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-rust-500"
+                        ></span>
+                        Not in the list
+                    </p>
+                    <h2 class="mt-3 font-display text-xl font-bold">
+                        {hiddenTerm.term}
+                    </h2>
+                    <p class="mt-2 text-lg text-ink-700 dark:text-ink-300">
+                        {hiddenTerm.definition}
+                    </p>
+                </div>
+
+                <div class="space-y-16">
+                    {
+                        sections.map((section) => (
+                            <section
+                                id={section.key}
+                                x-show="sectionHit($el)"
+                                class="scroll-mt-28"
+                            >
+                                <h2 class="text-2xl md:text-3xl font-bold">
+                                    {section.name}
+                                </h2>
+                                <p class="mt-2 max-w-2xl text-ink-600 dark:text-ink-400">
+                                    {section.blurb}
+                                </p>
+                                <dl class="mt-8 space-y-8 border-t border-ink-200 dark:border-ink-800 pt-8">
+                                    {section.terms.map((entry) => (
+                                        <div
+                                            id={termId(entry)}
+                                            data-cat={entry.category}
+                                            data-search={searchString(entry)}
+                                            x-show="hit($el)"
+                                            class="scroll-mt-28"
+                                        >
+                                            <dt class="font-display text-xl font-bold">
+                                                <a
+                                                    href={`#${termId(entry)}`}
+                                                    class="hover:text-rust-600 dark:hover:text-rust-400 transition"
+                                                >
+                                                    {entry.term}
+                                                </a>
+                                            </dt>
+                                            <dd class="mt-2 text-lg text-ink-700 dark:text-ink-300">
+                                                {entry.definition}
+                                            </dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            </section>
+                        ))
+                    }
+                </div>
+            </div>
+        </section>
+
+        <section class="bg-white dark:bg-ink-900 py-20">
+            <div class="max-w-4xl mx-auto px-6 text-center">
+                <h2
+                    class="text-2xl md:text-3xl font-bold text-ink-900 dark:text-ink-100"
+                >
+                    Heard A Term That's Not Here?
+                </h2>
+                <p class="mt-4 text-lg text-ink-600 dark:text-ink-400">
+                    New words turn up constantly, and half of them started as
+                    somebody's product name and stuck. Ask in Discord, somebody
+                    will know it, and it ends up on this page.
+                </p>
+                <div class="mt-8">
+                    <a
+                        href="https://discord.gg/tNTTPzkrra"
+                        class="inline-flex items-center justify-center px-6 py-3 rounded-full bg-rust-500 hover:bg-rust-600 text-white font-semibold font-display uppercase tracking-[0.08em] text-sm transition"
+                    >
+                        Join the Club on Discord
+                    </a>
+                </div>
+            </div>
+        </section>
+    </div>
+</Layout>
+
+<style>
+    [x-cloak] {
+        display: none !important;
+    }
+</style>

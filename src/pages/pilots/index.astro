@@ -1,0 +1,225 @@
+---
+import Layout from "../../components/Layout.astro";
+import { readViewer } from "../../lib/auth/viewer";
+import { authEnv } from "../../lib/auth/store";
+import { photoUrl } from "../../lib/pilots/photo";
+import { profileHref } from "../../lib/pilots/slug";
+import { getProfile, listDirectory, type PilotCard, type PilotProfile } from "../../lib/pilots/store";
+
+// Not prerendered, and this is not a preference. The default build would bake
+// the signed-out branch below into a static file and serve it to every member
+// forever, which is how a sibling page shipped permanently signed out.
+export const prerender = false;
+
+const title = "Pilots";
+const description = "Who flies with the club, and what they fly.";
+
+const viewer = await readViewer(Astro.request);
+const auth = authEnv();
+
+// The gate is the point of the page, not decoration on it. This is a club
+// directory of who is in the club, so the query does not run at all for a
+// stranger; there is no signed-out shape of this page to leak.
+let pilots: PilotCard[] = [];
+// The reader's own profile, which is not the same question as whether they
+// appear in the list below. A member who chose unlisted is deliberately absent
+// from it, and telling them they are "not in here yet" would be the site
+// arguing with a decision they made on purpose.
+let mine: PilotProfile | null = null;
+if (viewer.signedIn && auth) {
+    [pilots, mine] = await Promise.all([
+        listDirectory(auth.db),
+        getProfile(auth.db, viewer.session.memberId),
+    ]);
+}
+
+const signInUrl = `/api/auth/discord/start?next=${encodeURIComponent("/pilots")}`;
+
+/** First character of a name, for the placeholder when there is no avatar. */
+function initial(name: string): string {
+    // Array.from rather than slice, so an emoji name does not get cut in half
+    // and render as a replacement character.
+    const first = Array.from(name.trim())[0];
+    return first ? first.toUpperCase() : "?";
+}
+
+/**
+ * The second line of a row.
+ *
+ * A pilot is described by what they wrote if they wrote anything, and by what
+ * they have up if they did not. Both at once would make the row two lines of
+ * small print, and the tagline is the more interesting of the two.
+ */
+function summarise(pilot: PilotCard): string {
+    if (pilot.tagline) return pilot.tagline;
+
+    const parts: string[] = [];
+    if (pilot.homeField) parts.push(`Flies at ${pilot.homeField}`);
+    if (pilot.aircraft > 0) {
+        parts.push(pilot.aircraft === 1 ? "1 aircraft" : `${pilot.aircraft} aircraft`);
+    }
+    if (pilot.collections > 0) {
+        parts.push(pilot.collections === 1 ? "1 collection up" : `${pilot.collections} collections up`);
+    }
+    if (parts.length === 0) return "In the club";
+    return parts.join(", ");
+}
+---
+
+<Layout title={title} description={description}>
+    <Fragment slot="structured-data">
+        {/* Members only, and never in an index. Gated is not the same as
+            unindexed, and this needs to be both. */}
+        <meta name="robots" content="noindex, nofollow" />
+    </Fragment>
+
+    <div class="max-w-3xl mx-auto px-6">
+        <div class="py-12 lg:py-16">
+            <p
+                class="uppercase tracking-wide text-sm font-bold text-rust-600 dark:text-rust-400"
+            >
+                Prop Culture
+            </p>
+            <h1
+                class="text-4xl lg:text-5xl font-bold text-ink-900 dark:text-ink-100 mt-2"
+            >
+                {title}
+            </h1>
+
+            {
+                !viewer.signedIn && (
+                    <div class="mt-6">
+                        <p class="max-w-2xl text-lg text-ink-600 dark:text-ink-300">
+                            This is the club's own list of who flies with it,
+                            what they fly, and who has footage up right now. It
+                            stays inside the club, so it is behind a sign in and
+                            never gets indexed.
+                        </p>
+                        <p class="max-w-2xl mt-3 text-ink-600 dark:text-ink-300">
+                            Sign in with the Discord account you use in the club
+                            server.
+                        </p>
+                        <a
+                            href={signInUrl}
+                            class="inline-block mt-6 rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition"
+                        >
+                            Sign in with Discord
+                        </a>
+                    </div>
+                )
+            }
+
+            {
+                viewer.signedIn && !auth && (
+                    <p class="mt-6 max-w-2xl text-ink-600 dark:text-ink-300">
+                        Profiles are not configured on this server. Run it with
+                        <code>npm run preview</code>, which starts the Workers runtime with
+                        the database bound.
+                    </p>
+                )
+            }
+
+            {
+                viewer.signedIn && auth && (
+                    <Fragment>
+                        <p class="max-w-2xl mt-6 text-lg text-ink-600 dark:text-ink-300">
+                            Everyone who has written a profile, and everyone
+                            with a collection up right now. Collections are
+                            deleted after three days, so who is at the top of
+                            this list changes with the week.
+                        </p>
+
+                        {!mine && (
+                            <p class="max-w-2xl mt-4 rounded border border-ink-200 dark:border-ink-700 p-4 text-ink-600 dark:text-ink-300">
+                                You are not in here yet.{" "}
+                                <a
+                                    href="/pilots/edit"
+                                    class="text-rust-600 dark:text-rust-400 hover:underline underline-offset-2"
+                                >
+                                    Write your profile
+                                </a>{" "}
+                                and say what you fly.
+                            </p>
+                        )}
+
+                        {mine && (
+                            <p class="mt-4 text-ink-600 dark:text-ink-300">
+                                {mine.visibility === "unlisted" && (
+                                    <Fragment>
+                                        Your profile is unlisted, so you are not
+                                        in the list below.{" "}
+                                    </Fragment>
+                                )}
+                                <a
+                                    href="/pilots/edit"
+                                    class="text-rust-600 dark:text-rust-400 hover:underline underline-offset-2"
+                                >
+                                    Edit your profile
+                                </a>
+                                .
+                            </p>
+                        )}
+
+                        {pilots.length === 0 && (
+                            <p class="max-w-2xl mt-8 text-ink-600 dark:text-ink-300">
+                                Nobody has written a profile yet and nobody has
+                                a collection up. Be the first.
+                            </p>
+                        )}
+
+                        {pilots.length > 0 && (
+                            <ul class="mt-10 space-y-3">
+                                {pilots.map((pilot) => (
+                                    <li>
+                                        <a
+                                            href={profileHref(pilot.slug, pilot.memberId)}
+                                            class="flex items-center gap-4 rounded border border-ink-200 dark:border-ink-700 p-4 hover:border-rust-500 dark:hover:border-rust-400 transition"
+                                        >
+                                            {/* The photo they uploaded wins over the
+                                    avatar Discord supplies, because one is a
+                                    picture of a pilot and the other is
+                                    whatever they picked for Discord. */}
+                                {pilot.photoAt || pilot.avatarUrl ? (
+                                                <img
+                                                    src={pilot.photoAt
+                                            ? photoUrl(pilot.memberId, pilot.photoAt)
+                                            : pilot.avatarUrl}
+                                                    alt=""
+                                                    width="48"
+                                                    height="48"
+                                                    loading="lazy"
+                                                    referrerpolicy="no-referrer"
+                                                    class="h-12 w-12 shrink-0 rounded-full object-cover bg-ink-100 dark:bg-ink-800"
+                                                />
+                                            ) : (
+                                                <span
+                                                    aria-hidden="true"
+                                                    class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-ink-100 dark:bg-ink-800 text-lg font-bold text-ink-500 dark:text-ink-400"
+                                                >
+                                                    {initial(pilot.name)}
+                                                </span>
+                                            )}
+                                            <span class="min-w-0">
+                                                <span class="block font-semibold text-ink-900 dark:text-ink-100 break-words">
+                                                    {pilot.name}
+                                                </span>
+                                                <span class="block text-sm text-ink-500 dark:text-ink-400 break-words">
+                                                    {summarise(pilot)}
+                                                </span>
+                                            </span>
+                                            {pilot.collections > 0 && (
+                                                <span class="ml-auto shrink-0 rounded-full bg-rust-100 dark:bg-rust-950 px-3 py-1 text-xs font-bold uppercase tracking-wide text-rust-700 dark:text-rust-300">
+                                                    Footage up
+                                                </span>
+                                            )}
+                                        </a>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Fragment>
+                )
+            }
+        </div>
+    </div>
+</Layout>

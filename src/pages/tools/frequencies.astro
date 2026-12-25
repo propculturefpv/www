@@ -1,0 +1,689 @@
+---
+import Layout from "../../components/Layout.astro";
+import { BANDS, allChannels, exactDuplicates, spacingOf, DJI_SCHEMES } from "../../lib/frequencies/bands.mjs";
+import { SYSTEMS } from "../../lib/frequencies/systems.mjs";
+
+// Open to everyone (OPEN_TOOLS in src/lib/tools-gate.mjs), because it stores
+// nothing: the roster lives in this browser and in the share link. Still
+// rendered per request so src/middleware.ts sees the visit.
+export const prerender = false;
+
+const title = "Band Planner";
+const description =
+    "Plan 5.8 GHz channels for a flight day. Add who is flying and on what, and it splits them into groups where nobody is on top of anybody else, analog and digital together.";
+
+const dupes = exactDuplicates();
+const racebandSpacing = spacingOf(["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8"]);
+const channels = allChannels();
+const systems = SYSTEMS.map((s) => ({ id: s.id, short: s.short }));
+
+const label = "block text-xs uppercase tracking-wide font-bold text-rust-600 dark:text-rust-400 mb-1";
+const field = "w-full rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 p-2";
+const button =
+    "rounded border border-ink-300 dark:border-ink-600 px-3 py-2 text-sm font-bold hover:border-rust-500 dark:hover:border-rust-400";
+---
+
+<Layout title={title} description={description}>
+    <div class="max-w-5xl mx-auto px-6">
+        <div class="py-12 lg:py-16">
+            <p class="uppercase tracking-wide text-sm font-bold text-rust-600 dark:text-rust-400 print:hidden">
+                Flight day
+            </p>
+            <h1 class="text-4xl lg:text-5xl font-bold text-ink-900 dark:text-ink-100 mt-2 print:text-2xl">
+                {title}
+            </h1>
+            <p class="max-w-3xl mt-4 text-lg text-ink-600 dark:text-ink-300 print:hidden">
+                Every 5.8 GHz channel and which ones collide, then a planner
+                that gives everyone at a flight day a channel.
+            </p>
+
+            <section id="bands" class="print:hidden">
+                <h2 class="text-3xl font-bold text-ink-900 dark:text-ink-100 mt-16 mb-2">Bands</h2>
+                <h3 class="text-xl font-bold text-ink-900 dark:text-ink-100 mt-10 mb-4">Every Factory Band</h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="text-ink-400 text-xs uppercase tracking-wide">
+                            <tr>
+                                <th class="text-left pb-2 pr-4">Band</th>
+                                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <th class="text-right pb-2 pr-3">{n}</th>)}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {BANDS.map((b) => (
+                                <tr class="border-t border-ink-100 dark:border-ink-800">
+                                    <th class="text-left py-2 pr-4 font-bold whitespace-nowrap">
+                                        {b.letter} <span class="font-normal text-ink-500 dark:text-ink-400">{b.name}</span>
+                                    </th>
+                                    {b.freqs.map((f) => (
+                                        <td
+                                            class:list={[
+                                                "text-right py-2 pr-3 tabular-nums",
+                                                dupes.some((d) => d.mhz === f) ? "text-danger-600 dark:text-danger-400 font-bold" : "",
+                                            ]}
+                                        >
+                                            {f}
+                                        </td>
+                                    ))}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+                <p class="mt-4 text-ink-600 dark:text-ink-300">
+                    <strong class="text-danger-600 dark:text-danger-400">In red:</strong>{" "}
+                    {dupes.map((d) => `${d.ids.join(" and ")} are both ${d.mhz} MHz`).join("; ")}.
+                    Raceband's own channels sit {racebandSpacing} MHz apart, the
+                    widest even spread of any factory band.
+                </p>
+
+                <h3 class="text-xl font-bold text-ink-900 dark:text-ink-100 mt-10 mb-4">Digital Overlap</h3>
+                <div class="grid gap-4 sm:grid-cols-2 max-w-2xl">
+                    <label class="block">
+                        <span class={label}>System</span>
+                        <select id="scheme" class={field}>
+                            {DJI_SCHEMES.map((s) => <option value={s.id}>{s.name}</option>)}
+                        </select>
+                        <span id="schemeNote" class="block text-sm text-ink-500 dark:text-ink-400 mt-1"></span>
+                    </label>
+                    <label class="block">
+                        <span class={label}>Bandwidth</span>
+                        <select id="bw" class={field}></select>
+                    </label>
+                </div>
+                <div id="digital" class="mt-4"></div>
+
+                <h3 class="text-xl font-bold text-ink-900 dark:text-ink-100 mt-10 mb-4">Channel Lookup</h3>
+                <div class="grid gap-4 sm:grid-cols-2 max-w-2xl">
+                    <label class="block">
+                        <span class={label}>Channel</span>
+                        <select id="chan" class={field}>
+                            <optgroup label="Analog">
+                                {channels.map((c) => (
+                                    <option value={c.id} selected={c.id === "R4"}>
+                                        {c.band}{c.channel}: {c.mhz} MHz ({c.bandName})
+                                    </option>
+                                ))}
+                            </optgroup>
+                            {DJI_SCHEMES.map((s) => (
+                                <optgroup label={s.name}>
+                                    {[...new Set([...s.channels, ...(s.wideChannels || [])])].sort((a, b) => a - b).map((mhz) => (
+                                        <option value={`dji:${mhz}`}>{mhz} MHz</option>
+                                    ))}
+                                </optgroup>
+                            ))}
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class={label}>
+                            Within <span id="sepVal" class="normal-case tracking-normal text-ink-500 dark:text-ink-400">35 MHz</span>
+                        </span>
+                        <input id="sep" type="range" min="5" max="60" step="1" value="35" class="w-full mt-2" />
+                    </label>
+                </div>
+                <div id="clash" class="mt-4"></div>
+            </section>
+
+            <section id="planner">
+                <h2 class="text-3xl font-bold text-ink-900 dark:text-ink-100 mt-16 mb-2 print:mt-0">Plan the Day</h2>
+                <p class="max-w-3xl mb-6 text-lg text-ink-600 dark:text-ink-300 print:hidden">
+                    Add who is flying and on what. It gives everyone a channel, and
+                    splits them into groups when there is not room for all of
+                    them at once.
+                </p>
+                <form id="add" class="grid gap-3 sm:grid-cols-[1fr_12rem_auto] items-end print:hidden">
+                    <label class="block">
+                        <span class={label}>Pilot</span>
+                        <input id="addName" class={field} placeholder="Name" autocomplete="off" maxlength="40" list="pilotNames" />
+                        <datalist id="pilotNames"></datalist>
+                    </label>
+                    <label class="block">
+                        <span class={label}>Flying</span>
+                        <select id="addSystem" class={field}>
+                            {systems.map((s) => <option value={s.id}>{s.short}</option>)}
+                        </select>
+                    </label>
+                    <button class={`${button} bg-rust-600 text-white border-rust-600 hover:bg-rust-700 dark:border-rust-500`} type="submit" id="addBtn">
+                        Add
+                    </button>
+                </form>
+                <p class="mt-2 text-sm text-ink-500 dark:text-ink-400 print:hidden">
+                    Type a name that is already on the list to give that pilot another quad.
+                </p>
+
+                <div id="roster" class="mt-6"></div>
+
+                <div class="mt-6 grid gap-4 sm:grid-cols-2 max-w-2xl print:hidden">
+                    <label class="block">
+                        <span class={label}>
+                            Clearance <span id="clearVal" class="normal-case tracking-normal text-ink-500 dark:text-ink-400"></span>
+                        </span>
+                        <input id="clear" type="range" min="0" max="30" step="1" value="5" class="w-full mt-2" />
+                        <span class="block text-sm text-ink-500 dark:text-ink-400">
+                            Empty spectrum between the edge of one pilot's signal and the next.
+                        </span>
+                    </label>
+                    <label class="flex gap-2 items-start sm:col-span-2 text-ink-600 dark:text-ink-300">
+                        <input id="usBand" type="checkbox" checked class="mt-1" />
+                        <span>
+                            Keep to the US amateur band, 5650 to 5925 MHz. That
+                            rules out E4 (5645), E7 (5925, on the edge) and E8
+                            (5945). A locked channel is kept and flagged.
+                        </span>
+                    </label>
+                    <label class="block">
+                        <span class={label}>Most in the air at once</span>
+                        <select id="maxGroup" class={field}>
+                            <option value="0">No limit</option>
+                            {[2, 3, 4, 5, 6, 7, 8].map((n) => <option value={n}>{n}</option>)}
+                        </select>
+                    </label>
+                </div>
+
+                <div class="mt-4 flex flex-wrap gap-2 print:hidden">
+                    <button id="copy" type="button" class={button}>Copy for Discord</button>
+                    <button id="share" type="button" class={button}>Copy Share Link</button>
+                    <button id="print" type="button" class={button}>Print</button>
+                    <button id="clearAll" type="button" class={`${button} text-danger-600 dark:text-danger-400`}>Clear Roster</button>
+                    <span id="toast" class="self-center text-sm text-ink-500 dark:text-ink-400" role="status"></span>
+                </div>
+
+                <div id="plan" class="mt-10" aria-live="polite"></div>
+            </section>
+
+            <section id="how" class="max-w-3xl print:hidden">
+                <h2 class="text-3xl font-bold text-ink-900 dark:text-ink-100 mt-16 mb-2">How the Planner Decides</h2>
+                <div class="mt-4 space-y-3 text-ink-600 dark:text-ink-300">
+                    <p id="howWidth"></p>
+                    <p>
+                        Within a group the planner tries every combination that
+                        meets the clearance, then keeps the one with the fewest
+                        intermodulation hits, then the widest smallest gap, then
+                        the most Raceband channels. It uses as few groups as it
+                        can and keeps them even.
+                    </p>
+                    <p>
+                        <strong>Intermodulation.</strong> Two analog transmitters
+                        at f1 and f2 also radiate at 2f1 − f2 and 2f2 − f1. When
+                        one of those lands within 10 MHz of a third analog pilot,
+                        that pilot gets lines in the picture although nobody is
+                        near them. It is listed under the group as IMD.
+                    </p>
+                    <p>
+                        <strong>Locking a channel.</strong> Set a pilot's channel
+                        when they cannot change it (a VTX with no button, a
+                        whoop stuck on one band). Two pilots locked to clashing
+                        channels end up in different groups.
+                    </p>
+                    <p>
+                        <strong>Bringing several quads.</strong> Add a quad to a
+                        pilot and it goes on the same channel as their others, or
+                        the nearest one its system has: analog and HDZero share R4,
+                        analog and an O3 sit on R4 and 5768.5. You fly one at a
+                        time, so you take one spot, stay in one group, and can swap
+                        between packs without anyone else moving.
+                    </p>
+                </div>
+            </section>
+        </div>
+    </div>
+</Layout>
+
+<script>
+    import { allChannels, neighbours, djiScheme, djiCoverage } from "../../lib/frequencies/bands.mjs";
+    import { SYSTEMS, systemById, ANALOG_WIDTH } from "../../lib/frequencies/systems.mjs";
+    import { planDay, inLimit, US_AMATEUR } from "../../lib/frequencies/planner.mjs";
+    import { decodeRoster, encodeRoster, groupText } from "../../lib/frequencies/share.mjs";
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) =>
+        String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    const STORE = "pc.bandplanner.v1";
+    const ALL_BANDS = ["A", "B", "E", "F", "R"];
+
+    /** Hues for pilots on the spectrum strip, readable on both themes. */
+    const HUES = [205, 140, 30, 280, 350, 180, 60, 250, 10, 100];
+
+    let state = { pilots: [], minClear: 5, maxPerGroup: 0, usBand: true };
+    let lastPlan = null;
+
+    function save() {
+        try {
+            localStorage.setItem(STORE, encodeRoster(state));
+        } catch {}
+    }
+
+    function load() {
+        const fromHash = decodeRoster(location.hash.slice(1));
+        if (fromHash) {
+            history.replaceState(null, "", location.pathname);
+            return fromHash;
+        }
+        try {
+            return decodeRoster(localStorage.getItem(STORE) || "");
+        } catch {
+            return null;
+        }
+    }
+
+    const newKey = () => Math.random().toString(36).slice(2, 9);
+
+    function newQuad(system) {
+        const sys = systemById(system) || SYSTEMS[0];
+        return {
+            key: newKey(),
+            system: sys.id,
+            bandwidth: sys.defaultBandwidth,
+            bands: sys.analog ? [...ALL_BANDS] : undefined,
+            channel: "auto",
+        };
+    }
+
+    /** Names match however they were typed: case and spacing do not count. */
+    const norm = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
+    const pilotNamed = (name) => (norm(name) ? state.pilots.find((p) => norm(p.name) === norm(name)) : undefined);
+
+    /** The Add button says what it will do: a new pilot, or a quad for one already listed. */
+    function syncAddButton() {
+        $("addBtn").textContent = pilotNamed($("addName").value) ? "Add quad" : "Add";
+    }
+
+    function addPilot(name, system) {
+        state.pilots.push({ key: newKey(), name: name || `Pilot ${state.pilots.length + 1}`, quads: [newQuad(system)] });
+    }
+
+    function toast(msg) {
+        $("toast").textContent = msg;
+        clearTimeout(toast.t);
+        toast.t = setTimeout(() => ($("toast").textContent = ""), 2500);
+    }
+
+    // ---- roster -----------------------------------------------------------
+
+    const sel = "rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 p-1.5 text-sm";
+    const link = "text-sm text-ink-400 hover:text-rust-600 dark:hover:text-rust-400";
+
+    function quadCells(q, pi, qi, canRemove) {
+        const sys = systemById(q.system);
+        const at = `data-p="${pi}" data-q="${qi}"`;
+        const allOpts = sys.options({ bandwidth: q.bandwidth, bands: q.bands });
+        const bw =
+            sys.bandwidths.length > 1
+                ? `<select ${at} data-f="bandwidth" class="${sel}" aria-label="Bandwidth">${sys.bandwidths
+                      .map((b) => `<option value="${b}"${b === q.bandwidth ? " selected" : ""}>${b} MHz</option>`)
+                      .join("")}</select>`
+                : `<span class="text-sm text-ink-500 dark:text-ink-400">${sys.bandwidths[0]} MHz</span>`;
+        const bands = sys.analog
+            ? `<div class="flex gap-1 mt-1" title="Bands this VTX can use">${ALL_BANDS.map(
+                  (b) =>
+                      `<label class="text-xs cursor-pointer select-none rounded border px-1.5 py-0.5 ${
+                          q.bands?.includes(b)
+                              ? "border-rust-500 text-rust-700 dark:text-rust-300"
+                              : "border-ink-300 dark:border-ink-600 text-ink-400 line-through"
+                      }"><input type="checkbox" class="sr-only" ${at} data-band="${b}"${q.bands?.includes(b) ? " checked" : ""}>${b}</label>`,
+              ).join("")}</div>`
+            : "";
+        const chan = `<select ${at} data-f="channel" class="${sel}" aria-label="Channel"><option value="auto">Any</option>${allOpts
+            .map((o) => `<option value="${o.id}"${o.id === q.channel ? " selected" : ""}>${esc(o.label)} · ${o.mhz}</option>`)
+            .join("")}</select>`;
+        return `<td class="py-2 pr-2"><input ${at} data-f="quadName" value="${esc(q.name ?? "")}" maxlength="20" placeholder="Quad" class="${sel} w-24" aria-label="Quad name"></td>
+            <td class="py-2 pr-2"><select ${at} data-f="system" class="${sel}" aria-label="System">${SYSTEMS.map(
+                (s) => `<option value="${s.id}"${s.id === q.system ? " selected" : ""}>${esc(s.short)}</option>`,
+            ).join("")}</select>${bands}</td>
+            <td class="py-2 pr-2">${bw}</td>
+            <td class="py-2 pr-2">${chan}</td>
+            <td class="py-2 text-right">${canRemove ? `<button type="button" ${at} data-act="removeQuad" class="${link}" aria-label="Remove this quad">×</button>` : ""}</td>`;
+    }
+
+    function renderRoster() {
+        if (!state.pilots.length) {
+            $("roster").innerHTML = `<p class="text-ink-500 dark:text-ink-400">Nobody yet. Add the first pilot above.</p>`;
+            return;
+        }
+        const rows = state.pilots
+            .map((p, pi) =>
+                p.quads
+                    .map((q, qi) => {
+                        const first = qi === 0;
+                        const nameCell = first
+                            ? `<td class="py-2 pr-2" rowspan="${p.quads.length}">
+                                <input data-p="${pi}" data-f="name" value="${esc(p.name)}" maxlength="40" class="${sel} w-full min-w-[7rem]" aria-label="Name">
+                                <div class="mt-1 flex gap-3">
+                                  <button type="button" data-p="${pi}" data-act="addQuad" class="${link}">Add quad</button>
+                                  <button type="button" data-p="${pi}" data-act="removePilot" class="text-sm text-ink-400 hover:text-danger-600">Remove</button>
+                                </div></td>`
+                            : "";
+                        return `<tr class="${first ? "border-t border-ink-100 dark:border-ink-800 " : ""}align-top">${nameCell}${quadCells(q, pi, qi, p.quads.length > 1)}</tr>`;
+                    })
+                    .join(""),
+            )
+            .join("");
+        const quads = state.pilots.reduce((n, p) => n + p.quads.length, 0);
+        $("roster").innerHTML = `<div class="overflow-x-auto print:hidden"><table class="w-full text-sm">
+            <thead class="text-ink-400 text-xs uppercase tracking-wide"><tr>
+              <th class="text-left pb-1">Pilot (${state.pilots.length})</th><th class="text-left pb-1">Quad${quads > state.pilots.length ? ` (${quads})` : ""}</th><th class="text-left pb-1">System</th><th class="text-left pb-1">Width</th><th class="text-left pb-1">Channel</th><th></th>
+            </tr></thead><tbody>${rows}</tbody></table></div>`;
+    }
+
+    function onRosterEvent(e) {
+        const t = e.target;
+        const p = state.pilots[Number(t.dataset.p)];
+        if (!p) return;
+        if (e.type === "click") {
+            const act = t.dataset.act;
+            if (act === "removePilot") state.pilots.splice(Number(t.dataset.p), 1);
+            else if (act === "addQuad") p.quads.push(newQuad(p.quads[p.quads.length - 1].system));
+            else if (act === "removeQuad" && p.quads.length > 1) p.quads.splice(Number(t.dataset.q), 1);
+            else return;
+            return update(true);
+        }
+        const f = t.dataset.f;
+        if (f === "name" || f === "quadName") {
+            // Replan as they type, but never rebuild the input under the cursor.
+            if (e.type !== "input") return;
+            if (f === "name") p.name = t.value.slice(0, 40);
+            else p.quads[Number(t.dataset.q)].name = t.value.slice(0, 20).trim() || undefined;
+            return update(false);
+        }
+        if (e.type !== "change") return;
+        const q = p.quads[Number(t.dataset.q)];
+        if (!q) return;
+        if (t.dataset.band) {
+            const set = new Set(q.bands || []);
+            t.checked ? set.add(t.dataset.band) : set.delete(t.dataset.band);
+            q.bands = ALL_BANDS.filter((b) => set.has(b));
+            if (q.channel !== "auto" && !q.bands.includes(q.channel[0])) q.channel = "auto";
+        } else if (f === "system") {
+            Object.assign(q, newQuad(t.value), { key: q.key, name: q.name });
+        } else if (f === "bandwidth") {
+            q.bandwidth = Number(t.value);
+            q.channel = "auto";
+        } else if (f === "channel") {
+            q.channel = t.value;
+        }
+        update(true);
+    }
+
+    // ---- plan -------------------------------------------------------------
+
+    const LOW = 5620;
+    const HIGH = 5970;
+
+    /** Every quad on the roster, by key, with its pilot and that pilot's colour. */
+    function who() {
+        const m = new Map();
+        state.pilots.forEach((p, pi) => p.quads.forEach((q) => m.set(q.key, { pilot: p, quad: q, hue: HUES[pi % HUES.length] })));
+        return m;
+    }
+
+    function strip(group, owners) {
+        // A narrow coordinate space so the labels stay legible when the group
+        // card is half the page wide.
+        const W = 440;
+        // One bar per pilot: they fly one quad at a time on one spot, so the bar
+        // spans the blocks of all their quads (one block when they share a channel).
+        const slots = group.pilots.map((p) => {
+            const mine = group.slots.filter((s) => owners.get(s.key)?.pilot === p);
+            const low = Math.min(...mine.map((s) => s.mhz - s.width / 2));
+            const high = Math.max(...mine.map((s) => s.mhz + s.width / 2));
+            return { key: mine[0].key, mhz: (low + high) / 2, width: high - low, label: [...new Set(mine.map((s) => s.label))].join(" / ") };
+        });
+        const H = 24 * slots.length + 24;
+        const x = (mhz) => ((mhz - LOW) / (HIGH - LOW)) * W;
+        const ticks = [];
+        for (let f = 5650; f <= HIGH; f += 50)
+            ticks.push(
+                `<line x1="${x(f)}" x2="${x(f)}" y1="0" y2="${H - 16}" class="stroke-ink-200 dark:stroke-ink-800" stroke-width="1"/>
+                 <text x="${x(f)}" y="${H - 3}" text-anchor="middle" class="fill-ink-400" font-size="10">${f}</text>`,
+            );
+        const bars = slots
+            .map((s, i) => {
+                const o = owners.get(s.key);
+                const hue = o?.hue ?? HUES[0];
+                const left = x(s.mhz - s.width / 2);
+                const w = Math.max(x(s.mhz + s.width / 2) - left, 2);
+                const y = 3 + i * 24;
+                const text = `${esc(o?.pilot.name ?? "")} · ${esc(s.label)}`;
+                // Labels go on whichever side has room, so the top of the band stays readable.
+                const right = s.mhz < 5820;
+                return `<rect x="${left}" y="${y}" width="${w}" height="18" rx="2" fill="hsl(${hue} 70% 50% / .35)" stroke="hsl(${hue} 70% 45%)"/>
+                    <line x1="${x(s.mhz)}" x2="${x(s.mhz)}" y1="${y}" y2="${y + 18}" stroke="hsl(${hue} 70% 40%)" stroke-width="1.5"/>
+                    <text x="${right ? left + w + 4 : left - 4}" y="${y + 13}" text-anchor="${right ? "start" : "end"}" font-size="11" class="fill-ink-700 dark:fill-ink-200">${text}</text>`;
+            })
+            .join("");
+        return `<svg viewBox="0 0 ${W} ${H}" class="w-full mt-4" role="img" aria-label="Where each pilot sits in the 5.8 GHz band">${ticks.join("")}${bars}</svg>`;
+    }
+
+    function renderPlan() {
+        const { pilots, minClear, maxPerGroup } = state;
+        if (!pilots.length) {
+            lastPlan = null;
+            $("plan").innerHTML = "";
+            return;
+        }
+        const limit = state.usBand ? US_AMATEUR : null;
+        // Names do not change the plan, so typing one reuses the last search
+        // rather than running it again on every keystroke.
+        const planKey = JSON.stringify([
+            minClear,
+            maxPerGroup,
+            state.usBand,
+            pilots.map((p) => [p.key, p.quads.map((q) => [q.key, q.system, q.bandwidth, q.bands, q.channel])]),
+        ]);
+        if (planKey !== renderPlan.key) {
+            renderPlan.key = planKey;
+            renderPlan.plan = planDay(pilots, { minClear, maxPerGroup: maxPerGroup || Infinity, limit });
+        }
+        const plan = renderPlan.plan;
+        lastPlan = plan;
+        const owners = who();
+        const nameOf = (key) => {
+            const o = owners.get(key);
+            if (!o) return "?";
+            return esc(o.pilot.name);
+        };
+
+        const groups = plan.groups
+            .map((g, gi) => {
+                const rows = g.pilots
+                    .map((p) => {
+                        const mine = g.slots.filter((s) => owners.get(s.key)?.pilot === p);
+                        const uniq = (xs) => [...new Set(xs)];
+                        const labels = uniq(mine.map((s) => s.label)).map(esc).join(" / ");
+                        const mhz = uniq(mine.map((s) => s.mhz)).join(" / ");
+                        const locked = mine.some((s) => {
+                            const q = owners.get(s.key).quad;
+                            return q.channel && q.channel !== "auto";
+                        });
+                        const outside = limit && mine.some((s) => !inLimit(s, limit));
+                        const quadLine = (s) => {
+                            const q = owners.get(s.key).quad;
+                            const sys = systemById(q.system);
+                            // The channel per quad only matters when there is more than one.
+                            return `${q.name ? `${esc(q.name)} · ` : ""}${esc(sys.short)}${sys.analog ? "" : ` ${s.width} MHz`}${mine.length > 1 ? ` ${esc(s.label)}` : ""}`;
+                        };
+                        const detail = mine.map(quadLine).join("<br>");
+                        return `<tr class="border-t border-ink-100 dark:border-ink-800 align-top">
+                            <td class="py-2 pr-3 font-bold">${esc(p.name)}</td>
+                            <td class="py-2 pr-3 text-sm text-ink-500 dark:text-ink-400">${detail}</td>
+                            <td class="py-2 pr-3 text-2xl font-bold tabular-nums whitespace-nowrap">${labels}${locked ? ' <span class="text-xs font-normal text-ink-400">locked</span>' : ""}${
+                                outside ? ' <span class="text-xs font-bold text-danger-600 dark:text-danger-400">outside the band</span>' : ""
+                            }</td>
+                            <td class="py-2 text-right text-xl tabular-nums whitespace-nowrap">${mhz}</td>
+                        </tr>`;
+                    })
+                    .join("");
+                const gap =
+                    g.minGap === null
+                        ? "Flying alone."
+                        : `Tightest gap <strong>${Math.round(g.minGap * 10) / 10} MHz</strong> between signal edges.`;
+                const victims = [...new Map(g.imd.map((m) => [m.victim, m])).values()];
+                const imd = victims.length
+                    ? `<p class="mt-2 text-signal-700 dark:text-signal-400">IMD: ${victims
+                          .map((m) => `${nameOf(m.from[0])} and ${nameOf(m.from[1])} make ${m.product} MHz, ${m.off} MHz from ${nameOf(m.victim)}`)
+                          .join("; ")}. Worth a look if ${victims.length === 1 ? "that pilot sees" : "they see"} lines.</p>`
+                    : "";
+                const partial = g.exhaustive
+                    ? ""
+                    : `<p class="mt-2 text-sm text-ink-500 dark:text-ink-400">Big group: this is the best plan found in the time allowed, not every one was tried.</p>`;
+                return `<article class="rounded border border-ink-200 dark:border-ink-700 p-5 break-inside-avoid">
+                    <h3 class="text-xl font-bold text-ink-900 dark:text-ink-100">${plan.groups.length > 1 ? `Group ${gi + 1}` : "Everyone"} <span class="text-sm font-normal text-ink-500 dark:text-ink-400">${g.pilots.length} pilot${g.pilots.length === 1 ? "" : "s"}</span></h3>
+                    <div class="overflow-x-auto"><table class="w-full mt-2"><tbody>${rows}</tbody></table></div>
+                    ${strip(g, owners)}
+                    <p class="mt-2 text-ink-600 dark:text-ink-300">${gap}</p>
+                    ${imd}${partial}
+                </article>`;
+            })
+            .join("");
+
+        const stuck = plan.unplaceable.length
+            ? `<p class="mb-4 text-danger-600 dark:text-danger-400 font-bold">No usable channel for ${plan.unplaceable
+                  .map((u) => nameOf(u.key))
+                  .join(", ")}. Turn a band back on${state.usBand ? ", or allow channels outside the US band" : ""}.</p>`
+            : "";
+        const placed = plan.groups.reduce((n, g) => n + g.pilots.length, 0);
+        const summary =
+            plan.groups.length > 1
+                ? `<p class="mb-4 text-lg text-ink-700 dark:text-ink-200">${placed} pilots, <strong>${plan.groups.length} groups</strong>. Everyone in a group is at least ${minClear} MHz clear of everyone else.</p>`
+                : plan.groups.length
+                  ? `<p class="mb-4 text-lg text-ink-700 dark:text-ink-200">Everyone fits in one go, at least ${minClear} MHz clear.</p>`
+                  : "";
+        $("plan").innerHTML = `${stuck}${summary}<div class="grid gap-6 lg:grid-cols-2">${groups}</div>`;
+    }
+
+    function update(rebuildRoster) {
+        state.minClear = Number($("clear").value);
+        state.maxPerGroup = Number($("maxGroup").value);
+        state.usBand = $("usBand").checked;
+        $("clearVal").textContent = `${state.minClear} MHz`;
+        if (rebuildRoster) renderRoster();
+        // Refreshed on every change, renames included, so the suggestions and
+        // the Add button never name a pilot who is not on the list any more.
+        $("pilotNames").innerHTML = state.pilots.map((p) => `<option value="${esc(p.name)}"></option>`).join("");
+        syncAddButton();
+        renderPlan();
+        save();
+    }
+
+    // ---- reference --------------------------------------------------------
+
+    function renderLookup() {
+        const sep = Number($("sep").value);
+        $("sepVal").textContent = `${sep} MHz`;
+        const raw = $("chan").value;
+        const target = raw.startsWith("dji:")
+            ? { id: `${raw.slice(4)} MHz`, mhz: Number(raw.slice(4)), bandName: "digital" }
+            : allChannels().find((c) => c.id === raw);
+        if (!target) return;
+        const near = neighbours(target, sep);
+        $("clash").innerHTML = near.length
+            ? `<p class="mb-2 text-ink-600 dark:text-ink-300"><strong>${target.id}</strong> at ${target.mhz} MHz has ${near.length} channel${near.length === 1 ? "" : "s"} within ${sep} MHz:</p>
+               <div class="overflow-x-auto"><table class="w-full text-sm"><tbody>${near
+                   .map(
+                       (n) => `<tr class="border-t border-ink-100 dark:border-ink-800">
+                          <td class="py-1 font-bold">${n.id}</td>
+                          <td class="py-1 text-ink-500 dark:text-ink-400">${n.bandName}</td>
+                          <td class="py-1 text-right tabular-nums pr-4">${n.mhz}</td>
+                          <td class="py-1 text-right tabular-nums ${n.delta === 0 ? "text-danger-600 dark:text-danger-400 font-bold" : n.delta < 20 ? "text-signal-600 dark:text-signal-400" : "text-ink-500 dark:text-ink-400"}">${n.delta === 0 ? "same frequency" : n.delta + " MHz"}</td>
+                        </tr>`,
+                   )
+                   .join("")}</tbody></table></div>`
+            : `<p class="text-success-700 dark:text-success-400 font-bold">Nothing else is within ${sep} MHz of ${target.id}.</p>`;
+    }
+
+    function renderDigital() {
+        const s = djiScheme($("scheme").value);
+        $("schemeNote").textContent = s.note;
+        const bwSel = $("bw");
+        if (bwSel.dataset.scheme !== s.id) {
+            bwSel.dataset.scheme = s.id;
+            bwSel.innerHTML = s.bandwidths.map((b) => `<option value="${b}"${b === 20 ? " selected" : ""}>${b} MHz</option>`).join("");
+        }
+        const bw = Number(bwSel.value) || s.bandwidths[0];
+        $("digital").innerHTML = `<div class="overflow-x-auto"><table class="w-full text-sm">
+            <thead class="text-ink-400 text-xs uppercase tracking-wide"><tr><th class="text-left pb-1">Ch</th><th class="text-left pb-1">Centre</th><th class="text-left pb-1">Occupies</th><th class="text-left pb-1">Analog channels it covers</th></tr></thead>
+            <tbody>${djiCoverage(s, bw)
+                .map(
+                    (d) => `<tr class="border-t border-ink-100 dark:border-ink-800 align-top">
+                    <td class="py-2 pr-3 font-bold">${d.channel}</td>
+                    <td class="py-2 pr-3 tabular-nums">${d.mhz}</td>
+                    <td class="py-2 pr-3 tabular-nums whitespace-nowrap text-ink-500 dark:text-ink-400">${d.low} – ${d.high}</td>
+                    <td class="py-2">${d.covers.length ? d.covers.map((c) => `<strong class="text-danger-600 dark:text-danger-400">${c.id}</strong> <span class="text-ink-500 dark:text-ink-400">${c.mhz}</span>`).join(", ") : '<span class="text-success-700 dark:text-success-400">nothing</span>'}</td>
+                </tr>`,
+                )
+                .join("")}</tbody></table></div>`;
+    }
+
+    // ---- wiring -----------------------------------------------------------
+
+    function init() {
+        if (!$("planner") || $("planner").dataset.wired) return;
+        $("planner").dataset.wired = "1";
+
+        const loaded = load();
+        if (loaded) state = loaded;
+        $("clear").value = String(state.minClear);
+        $("maxGroup").value = String(state.maxPerGroup);
+        $("usBand").checked = state.usBand !== false;
+        $("howWidth").textContent =
+            `Each signal is treated as a block of spectrum: analog as ${ANALOG_WIDTH} MHz wide, digital at the bandwidth the pilot picked. ` +
+            `Two pilots are fine together when the empty gap between their blocks is at least the clearance. ` +
+            `Raceband channels sit 37 MHz apart, so analog pilots on neighbouring Raceband channels have ${37 - ANALOG_WIDTH} MHz between them.`;
+
+        $("add").addEventListener("submit", (e) => {
+            e.preventDefault();
+            const name = $("addName").value.trim();
+            const existing = pilotNamed(name);
+            if (existing) {
+                existing.quads.push(newQuad($("addSystem").value));
+                toast(`${existing.name} now has ${existing.quads.length} quads.`);
+            } else {
+                addPilot(name, $("addSystem").value);
+            }
+            $("addName").value = "";
+            $("addName").focus();
+            update(true);
+            syncAddButton();
+        });
+        for (const type of ["change", "input", "click"]) $("roster").addEventListener(type, onRosterEvent);
+        $("addName").addEventListener("input", syncAddButton);
+        $("clear").addEventListener("input", () => update(false));
+        $("maxGroup").addEventListener("change", () => update(false));
+        $("usBand").addEventListener("change", () => update(false));
+
+        $("copy").addEventListener("click", async () => {
+            if (!lastPlan) return toast("Add some pilots first.");
+            try {
+                await navigator.clipboard.writeText(groupText(lastPlan));
+                toast("Copied. Paste it into the channel.");
+            } catch {
+                toast("Could not reach the clipboard.");
+            }
+        });
+        $("share").addEventListener("click", async () => {
+            const url = `${location.origin}${location.pathname}#${encodeRoster(state)}`;
+            try {
+                await navigator.clipboard.writeText(url);
+                toast("Link copied. It opens with this roster.");
+            } catch {
+                toast("Could not reach the clipboard.");
+            }
+        });
+        $("print").addEventListener("click", () => window.print());
+        $("clearAll").addEventListener("click", () => {
+            state.pilots = [];
+            update(true);
+        });
+
+        $("chan").addEventListener("change", renderLookup);
+        $("sep").addEventListener("input", renderLookup);
+        $("scheme").addEventListener("change", renderDigital);
+        $("bw").addEventListener("change", renderDigital);
+
+        update(true);
+        renderLookup();
+        renderDigital();
+    }
+
+    init();
+    document.addEventListener("astro:page-load", init);
+</script>

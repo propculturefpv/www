@@ -1,0 +1,373 @@
+---
+import "../../styles/global.css";
+import Layout from "../../components/Layout.astro";
+import EventMap from "../../components/EventMap.astro";
+import EventWeather from "../../components/EventWeather.astro";
+import { plainText, renderInline, renderMarkdown } from "../../lib/markdown";
+import {
+    INVITE_LABEL,
+    formatTimeRange,
+    googleCalendarUrl,
+    longDateFmt,
+} from "../../lib/events/format";
+import { canSeeEvent } from "../../lib/events/audience";
+import { eventAudience, loadEvent } from "../../lib/events/load";
+import { isForecastable, loadSessionWeather } from "../../lib/events/weather";
+import { signInRedirect } from "../../lib/tools-gate.mjs";
+
+/**
+ * One event.
+ *
+ * This was a prerendered page with a `getStaticPaths` over the markdown
+ * collection. The calendar is a table now (0009), so the slug is looked up per
+ * request instead: an event added from the console has to be reachable the
+ * moment it is saved, and a page baked at build time cannot be.
+ *
+ * The prose under the frontmatter used to be rendered by Astro's own markdown
+ * pipeline through `render(event)`. It is a TEXT column now and goes through
+ * `renderMarkdown`, the same narrow subset a pilot's bio uses. That is a
+ * deliberately smaller markdown than Astro's: no raw HTML, no images, no
+ * tables. Everything the seven seeded events actually used (headings,
+ * paragraphs, bullet lists, links) is in it.
+ */
+export const prerender = false;
+
+const { slug } = Astro.params;
+const event = await loadEvent(slug ?? "");
+const audience = await eventAudience(Astro.request);
+
+const notFound = () =>
+    new Response("Not found", {
+        status: 404,
+        headers: { "content-type": "text/plain; charset=utf-8" },
+    });
+
+/**
+ * The gate (0013).
+ *
+ * Three answers rather than two, and the third is the one worth explaining.
+ *
+ *   * No such slug: 404.
+ *   * An event this reader may not see, and they are signed in: the same 404.
+ *     There is nothing to be gained by telling a member that an event exists
+ *     and they are not invited to it, which is what the hangar routes do for
+ *     another member's craft and what the admin middleware does for a non-admin.
+ *   * An event this reader may not see, and they are signed OUT: sent to sign
+ *     in, carrying this page as `next`.
+ *
+ * That last one does confirm to a signed-out visitor that the slug is an event,
+ * and it is still right. The whole point of an invite event is that the link
+ * was sent to somebody; a guest opening it on a phone they have not signed in
+ * on is the expected case, not an attack, and a blank 404 is a dead end they
+ * have no way to read. It is the same trade `src/middleware.ts` makes for an
+ * admin arriving on a new device, and the thing being protected is a guest
+ * list, not the existence of a party.
+ *
+ * Note which way round this is checked: `loadEvent` does not filter, so a slug
+ * that is real reads as real here. The audience is applied once, by the rule in
+ * `audience.ts`, and nowhere else on this page.
+ */
+if (!event) return notFound();
+if (!canSeeEvent(event, audience)) {
+    if (audience.kind === "public") return Astro.redirect(signInRedirect(Astro.url.pathname), 302);
+    return notFound();
+}
+
+/**
+ * Kept out of search results, and out of a crawler's hands generally.
+ *
+ * `noindex` is not the gate; the lines above are. This is for the case the gate
+ * cannot reach: a guest pastes the link somewhere public, a crawler follows it,
+ * and the page it gets is a 404 or a sign-in redirect, so there is nothing to
+ * index anyway. What this actually stops is the URL itself showing up as a
+ * "submitted URL marked noindex" style entry, and it means that if the event is
+ * ever switched back to listed the page was never cached as something else.
+ *
+ * The structured data goes with it, for a stronger reason: an `Event` blob
+ * carries the location, the street address and the coordinates in a format
+ * built to be machine read and republished. A page nobody may see should not
+ * be describing where somebody lives in schema.org.
+ */
+const isInvite = event.visibility === "invite";
+
+/**
+ * Never cached by anything in front of us.
+ *
+ * Whether this page renders at all depends on who is signed in (0013), so a
+ * shared cache holding one guest's copy and serving it to the next visitor
+ * would hand out the event the gate above just refused them. Nothing caches
+ * HTML here today (only `/_astro/*` gets a Cache-Control, injected at build),
+ * so this header changes nothing right now. It is here so that adding a Cloudflare cache rule for HTML later
+ * cannot quietly turn this page into that leak.
+ */
+Astro.response.headers.set("Cache-Control", "private, no-store");
+
+const data = event;
+const bodyHtml = renderMarkdown(event.body);
+
+/**
+ * The description, twice, because it goes to two kinds of reader.
+ *
+ * It is markdown like the body, in the inline part of the same subset, so the
+ * paragraph below gets it rendered. A `<meta>` tag, the structured data and
+ * the calendar feeds cannot hold HTML at all, so those get the words with the
+ * markers taken off instead: a description is the one field on this site that
+ * is read on the page, in a search result, and inside somebody's calendar
+ * app, and `**` showing up in two of those three is what this fixes.
+ */
+const descriptionHtml = renderInline(data.description);
+const descriptionText = plainText(data.description);
+
+const isPast = (data.endDate ?? data.date).getTime() < Date.now();
+
+/**
+ * Called off (0012).
+ *
+ * The page stays and stays reachable, because this is the URL that was pasted
+ * into Discord and it is where somebody checks whether Sunday is still on. It
+ * answers that above the fold, before the description, and then takes away the
+ * two buttons that would otherwise invite somebody to commit to a session
+ * nobody is running.
+ */
+const isCancelled = data.cancelled;
+
+/**
+ * The forecast, from the National Weather Service, or nothing.
+ *
+ * Asked for only when all four of these hold, and the point of the guard is
+ * that three of them would otherwise spend a request on a certainty:
+ *
+ *   * there are coordinates, since the NWS is asked about a grid square and an
+ *     event with no pin has no square;
+ *   * the session has not started, because the hourly feed does not go
+ *     backwards and a past session's forecast is not a thing anybody wants;
+ *   * it is inside the feed's reach, about six and a half days;
+ *   * it is not cancelled, because the page's job then is to say so, and the
+ *     wind at a session nobody is running is trivia.
+ *
+ * `loadSessionWeather` swallows its own failures and answers null, so an NWS
+ * that is slow or down costs this page the forecast block and nothing else.
+ */
+const weather =
+    data.coordinates && !isCancelled && isForecastable(data.date.getTime(), Date.now())
+        ? await loadSessionWeather(data.coordinates, data.date, data.endDate)
+        : null;
+const canonical = new URL(`/events/${event.slug}`, Astro.site).toString();
+
+const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "Event",
+    name: data.title,
+    startDate: data.date.toISOString(),
+    ...(data.endDate && { endDate: data.endDate.toISOString() }),
+    // A search result can outlive the session by weeks. Google reads this
+    // field and marks the listing cancelled, which is the only way somebody
+    // who found the page through search hears about it at all.
+    eventStatus: isCancelled
+        ? "https://schema.org/EventCancelled"
+        : "https://schema.org/EventScheduled",
+    eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
+    description: descriptionText,
+    url: canonical,
+    location: {
+        "@type": "Place",
+        name: data.location,
+        ...(data.address && {
+            address: { "@type": "PostalAddress", streetAddress: data.address },
+        }),
+        ...(data.coordinates && {
+            geo: {
+                "@type": "GeoCoordinates",
+                latitude: data.coordinates.lat,
+                longitude: data.coordinates.lng,
+            },
+        }),
+    },
+    organizer: {
+        "@type": "Organization",
+        name: "Prop Culture Flight Club",
+        url: "https://propculturefpv.com",
+    },
+};
+---
+
+<Layout title={data.title} description={descriptionText} noindex={isInvite}>
+    {
+        !isInvite && (
+            <script
+                slot="structured-data"
+                type="application/ld+json"
+                set:html={JSON.stringify(structuredData)}
+            />
+        )
+    }
+
+    <section class="bg-ink-900 text-white">
+        <div class="max-w-4xl mx-auto px-6 py-20">
+            <a
+                href="/events"
+                class="text-sm font-semibold text-rust-400 hover:text-rust-300"
+            >
+                ← All events
+            </a>
+            <h1
+                class="mt-4 text-4xl md:text-5xl xl:text-6xl font-bold leading-tight"
+            >
+                {data.title}
+            </h1>
+            <p class="mt-6 text-lg text-ink-300">
+                {longDateFmt.format(data.date)} · {
+                    formatTimeRange(data.date, data.endDate)
+                }
+            </p>
+            <p class="mt-1 text-lg text-ink-300">{data.location}</p>
+            {
+                /* Said before anything else on the page, because the reader is
+                   a guest and the thing they need to know is that this is not
+                   the club calendar. Without it the page is indistinguishable
+                   from a public event, and the link gets forwarded. */
+                isInvite && (
+                    <p class="mt-6 inline-block rounded-full border border-ink-600 px-4 py-1.5 text-sm font-semibold text-ink-200">
+                        {INVITE_LABEL} · please do not share this link
+                    </p>
+                )
+            }
+            {
+                isCancelled ? (
+                    /* Louder than the "already happened" pill below it, and
+                       shown instead of it: a session that was cancelled and
+                       is now in the past is still best described as
+                       cancelled, and two pills saying different things about
+                       the same event is how somebody reads the wrong one. */
+                    <p class="mt-6 inline-block rounded-full bg-danger-600 px-4 py-1.5 text-sm font-semibold text-white">
+                        {isPast
+                            ? "This session was cancelled"
+                            : "This session is cancelled"}
+                    </p>
+                ) : (
+                    isPast && (
+                        <p class="mt-6 inline-block rounded-full bg-ink-800 px-4 py-1 text-sm font-semibold text-ink-300">
+                            This event has already happened
+                        </p>
+                    )
+                )
+            }
+        </div>
+    </section>
+
+    <section class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-16">
+        <div class="max-w-4xl mx-auto px-6 grid gap-10 md:grid-cols-5">
+            <div class="md:col-span-3">
+                <p
+                    class="rendered-prose text-lg text-ink-700 dark:text-ink-300"
+                    set:html={descriptionHtml}
+                />
+
+                {/* The prose is optional, and it is markdown rendered by
+                    `renderMarkdown` rather than by Astro, so it is styled by
+                    the shared `.rendered-prose` rules in global.css, which
+                    name exactly the tags that renderer may emit. */}
+                {bodyHtml && (
+                    <div
+                        class="rendered-prose mt-6 text-ink-700 dark:text-ink-300"
+                        set:html={bodyHtml}
+                    />
+                )}
+
+                <div class="mt-8 flex flex-wrap gap-3">
+                    {
+                        /* No RSVP to a session that is off, and nothing to add
+                           to a calendar. Leaving either button up is how
+                           somebody ends up with the cancelled session back in
+                           their calendar from the page that told them it was
+                           cancelled. */
+                        !isCancelled && data.rsvpUrl && (
+                            <a
+                                href={data.rsvpUrl}
+                                rel="noopener"
+                                class="inline-flex items-center rounded-full bg-rust-500 px-5 py-2.5 font-display text-sm font-semibold uppercase tracking-[0.08em] text-white hover:bg-rust-600 transition"
+                            >
+                                RSVP
+                            </a>
+                        )
+                    }
+                    {
+                        !isPast && !isCancelled && (
+                            <a
+                                href={googleCalendarUrl(data)}
+                                rel="noopener"
+                                target="_blank"
+                                class="inline-flex items-center rounded-full border border-ink-300 px-5 py-2.5 font-semibold text-ink-700 hover:border-ink-400 dark:border-ink-600 dark:text-ink-200 dark:hover:border-ink-500"
+                            >
+                                Add to calendar
+                            </a>
+                        )
+                    }
+                </div>
+
+                {
+                    /* The one thing a guest has to be told about an invite
+                       event: subscribing to the club calendar will not pick it
+                       up, because that feed is fetched without a sign-in and
+                       cannot be made per person (0013). This button is how it
+                       gets into their calendar, and it is a one-off, so a later
+                       change to the time will not follow it. */
+                    isInvite && !isPast && !isCancelled && (
+                        <p class="mt-4 text-sm text-ink-500 dark:text-ink-400">
+                            This one is not in the subscribed club calendar, so
+                            Add to calendar is how it gets into yours. It copies
+                            the time in once rather than following it, so check
+                            back here if anything moves.
+                        </p>
+                    )
+                }
+            </div>
+
+            <div class="md:col-span-2">
+                <h2
+                    class="text-sm uppercase tracking-wider font-semibold text-ink-500 dark:text-ink-400"
+                >
+                    Where
+                </h2>
+                <div class="mt-3">
+                    {
+                        data.coordinates ? (
+                            <EventMap
+                                coordinates={data.coordinates}
+                                location={data.location}
+                                address={data.address}
+                            />
+                        ) : (
+                            <div class="rounded-2xl bg-white dark:bg-ink-900 p-6">
+                                <p class="font-semibold text-ink-900 dark:text-ink-100">
+                                    {data.location}
+                                </p>
+                                {data.address && (
+                                    <p class="mt-1 text-sm text-ink-500 dark:text-ink-400">
+                                        {data.address}
+                                    </p>
+                                )}
+                            </div>
+                        )
+                    }
+                </div>
+
+                {
+                    weather && data.coordinates && (
+                        <>
+                            <h2 class="mt-8 text-sm uppercase tracking-wider font-semibold text-ink-500 dark:text-ink-400">
+                                Forecast
+                            </h2>
+                            <div class="mt-3">
+                                <EventWeather
+                                    weather={weather}
+                                    coordinates={data.coordinates}
+                                />
+                            </div>
+                        </>
+                    )
+                }
+            </div>
+        </div>
+    </section>
+</Layout>

@@ -1,0 +1,322 @@
+---
+/**
+ * The receiver: the part of Find The Signal that is on every page.
+ *
+ * It owns three things and deliberately not the beacons themselves. The
+ * beacons live where they make sense (two in the footer, one in the glossary,
+ * one on the 404, one in the console) and report in here, because a hunt whose
+ * finding and whose bookkeeping are the same module ends up with the hiding
+ * places listed in one file that a curious reader opens once.
+ *
+ * What this owns:
+ *
+ * **The tally.** An array of beacon ids in localStorage, nothing else. No
+ * cookie, no row, no request: the club is not going to learn anything useful
+ * from who found the static burst, and a hunt that phones home is a tracker
+ * with a story. Clearing site data resets the game, which is the correct
+ * behaviour for a game.
+ *
+ * **The readout.** Hidden until the first find, so a reader who never plays
+ * never sees a scrap of it. It is `osd` furniture, and the rule on `osd` in
+ * `global.css` is that it may only ever carry real values, so it counts
+ * beacons actually held and never invents a dBm figure to look like a
+ * receiver.
+ *
+ * **The announcement.** One polite live region. Every find is spoken, which
+ * matters more here than on most of the site: two of the five beacons are
+ * noticed by a change in a picture, and a screen reader user gets nothing out
+ * of a static burst.
+ *
+ * Motion is the one accessibility trap in the whole feature. Analog video loss
+ * is, visually, a flashing high-contrast pattern, which is exactly the thing
+ * `prefers-reduced-motion` exists to turn off, so every animation in the hunt
+ * is behind that query and the burst degrades to a single quiet dip. See the
+ * footer, which draws it.
+ */
+---
+
+{/* A stub, inline and first, so a beacon can report a find before this
+component's own module has been fetched and run. The glossary's Alpine
+expression and the footer's click handler both call `window.pc.found()`, and
+module scripts are deferred: without the queue, a fast click or a pasted search
+term lands in the gap and the beacon is silently lost. The real implementation
+drains it. */}
+<script is:inline>
+    window.pc = window.pc || {
+        queue: [],
+        found(id) {
+            this.queue.push(id);
+        },
+    };
+</script>
+
+<div
+    id="signal-readout"
+    class="pointer-events-none fixed bottom-3 right-3 z-40 hidden"
+>
+    {/* A link, because somebody holding one beacon needs somewhere to go and
+    ask what the others are. /signal is that board, and it is unreachable
+    before the first find: nothing on the site points at it, it is out of the
+    sitemap, and it carries noindex. The prize on it stays locked until all
+    five are in. */}
+    <a
+        href="/signal"
+        class="osd pointer-events-auto inline-flex items-center gap-2 rounded-full border border-rust-500/40 bg-ink-950/90 px-3 py-1.5 text-bone shadow-lg transition hover:border-rust-500 hover:text-white"
+    >
+        <span
+            aria-hidden="true"
+            class="signal-pip inline-block h-1.5 w-1.5 rounded-full bg-rust-400"></span>
+        <span data-signal-count>Signal</span>
+    </a>
+</div>
+
+{/* Outside the readout, because the readout is hidden until the first find and
+an aria-live region inside a `display: none` subtree announces nothing. The
+first find is the one that most needs saying out loud. */}
+<div
+    id="signal-toast"
+    role="status"
+    aria-live="polite"
+    class="pointer-events-none fixed inset-x-0 bottom-16 z-40 flex justify-center px-4"
+>
+    {/* Rendered here and reused, rather than built in the script and appended.
+
+    Two reasons, and the first one is not style. Astro scopes a component's
+    CSS by adding a `data-astro-cid-*` attribute to the elements it rendered
+    and rewriting every selector to require it, so an element created with
+    `document.createElement` carries no cid and matches none of the rules
+    below: the first draft of this set `className = "signal-line osd ..."` and
+    got no animation, no border and no background, because all three live in a
+    scoped stylesheet that element was not part of.
+
+    The second is the live region. Replacing the only child of an aria-live
+    element is a removal and an insertion, and changing the text of a child
+    that stays put is the case screen readers handle most predictably. */}
+    <p
+        data-signal-line
+        class="signal-line osd hidden rounded-md border border-rust-500/40 bg-ink-950/90 px-4 py-2 text-center text-bone shadow-lg"
+    >
+    </p>
+</div>
+
+<style>
+    /* The blinking pip is in `global.css` as a utility rather than here,
+       because the footer chip carries one too and an Astro scoped style
+       reaches only the component that declared it. Copying four lines into
+       the footer would have worked and would have been two places to
+       remember when somebody decides the blink is too fast. */
+
+    /* Keyed off an attribute so the one-shot animation can be re-triggered:
+       the attribute comes off for a frame and goes back on, which is the same
+       trick the footer's static burst uses. */
+    .signal-line[data-new] {
+        animation: signal-rise 320ms ease-out;
+    }
+
+    @keyframes signal-rise {
+        from {
+            opacity: 0;
+            transform: translateY(6px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .signal-line[data-new] {
+            animation: none;
+        }
+    }
+</style>
+
+<script>
+    import { BEACONS, SIGNAL_EVENT, STORAGE_KEY, isComplete } from "../lib/signal/beacons";
+
+    /** The tally. Unreadable storage (private mode, blocked site data) is not
+        an error here: the hunt simply does not remember, and every page still
+        works, which is the same contract `ThemeToggle` and `clips/store` keep. */
+    function held(): string[] {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            // Only ids this build knows about. A stale id from an older
+            // deploy would otherwise count towards a total it is not part of,
+            // and the gate on /signal would open on four beacons.
+            return Array.isArray(parsed)
+                ? parsed.filter((id) => BEACONS.some((b) => b.id === id))
+                : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function keep(ids: string[]) {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
+        } catch {}
+        // Tell whatever is drawing the tally on this page, which today is the
+        // board at /signal, so it changes the moment a beacon lands.
+        window.dispatchEvent(new CustomEvent(SIGNAL_EVENT));
+    }
+
+    const readout = document.getElementById("signal-readout");
+    const count = document.querySelector("[data-signal-count]");
+    /** The footer chip. Rendered by `Footer.astro`, revealed from here,
+        because the tally this component owns is what decides whether it is
+        shown at all. */
+    const chip = document.querySelector("[data-signal-chip]");
+    const line = document.querySelector<HTMLElement>("[data-signal-line]");
+    /** The timer for the current line, so a second find does not get cleared
+        off the screen early by the first one's countdown. */
+    let clearing = 0;
+
+    function paint() {
+        const ids = held();
+        if (!readout || !count) return;
+        // Nothing to show somebody who has not started, and nothing to show on
+        // the board itself, which says all of this at full size.
+        //
+        // The trailing slash is not defensive tidying: the built site serves
+        // the board at `/signal/`, because a prerendered page is emitted as
+        // `signal/index.html`, so a bare `=== "/signal"` matched only in
+        // `astro dev` and the readout sat on top of the board in production.
+        const path = location.pathname.replace(/\/+$/, "") || "/";
+        const board = path === "/signal";
+        const hide = ids.length === 0 || board;
+        readout.classList.toggle("hidden", hide);
+
+        // The chip is the readout's opposite: it is the invitation, so it
+        // shows exactly when there is nobody to count for, and gets out of
+        // the way the moment the corner readout has something to say. Both
+        // hidden on the board, which is already the whole thing at full size.
+        //
+        // `flex` and not `block`, because the chip lays its pip, its label
+        // and its count out in a row and ships with `hidden` on it, so
+        // removing `hidden` has to put back a display the layout wants.
+        if (chip) {
+            const invite = ids.length === 0 && !board;
+            chip.classList.toggle("hidden", !invite);
+            chip.classList.toggle("flex", invite);
+        }
+        count.textContent = isComplete(ids)
+            ? `Signal ${ids.length}/${BEACONS.length} · locked on`
+            : `Signal ${ids.length}/${BEACONS.length}`;
+    }
+
+    function say(text: string, loud = false) {
+        if (!line) return;
+        // Unhidden before the text goes in, and emptied again when it goes
+        // away. A mutation inside a `display: none` subtree is not reliably
+        // announced, so writing the text first and then revealing the element
+        // can mean a find that is never read out, which is the one case this
+        // live region exists for: two of the five beacons are noticed by a
+        // change in a picture.
+        line.classList.remove("hidden");
+        line.textContent = text;
+        // The last line of the hunt gets a brighter edge and longer on screen,
+        // because it is the one carrying an address the reader has to read.
+        line.classList.toggle("border-rust-500", loud);
+        line.classList.toggle("border-rust-500/40", !loud);
+        line.removeAttribute("data-new");
+        requestAnimationFrame(() => line.setAttribute("data-new", ""));
+        window.clearTimeout(clearing);
+        clearing = window.setTimeout(() => {
+            line.classList.add("hidden");
+            line.textContent = "";
+        }, loud ? 7000 : 4000);
+    }
+
+    /** Record a find. Idempotent, because two of the beacons sit on
+        interactions somebody will repeat for the fun of it. */
+    function found(id: string) {
+        const beacon = BEACONS.find((b) => b.id === id);
+        if (!beacon) return;
+        const ids = held();
+        if (ids.includes(id)) return;
+        const next = [...ids, id];
+        keep(next);
+        paint();
+        if (isComplete(next)) {
+            say(
+                `${beacon.heard}  ·  ALL ${BEACONS.length} IN. /SIGNAL IS OPEN.`,
+                true,
+            );
+        } else {
+            say(`${beacon.heard}  ·  ${next.length}/${BEACONS.length}`);
+        }
+    }
+
+    /** The board, printed. Same information `/signal` shows, for whoever is
+        already in the console rather than in the page. */
+    function board() {
+        const ids = held();
+        console.log(
+            `%cSIGNAL ${ids.length}/${BEACONS.length}`,
+            "color:#df7350;font-weight:700",
+        );
+        for (const beacon of BEACONS) {
+            const have = ids.includes(beacon.id);
+            console.log(
+                `%c${have ? "✓" : "·"} ${beacon.name}%c  ${have ? beacon.heard : beacon.where}`,
+                `color:${have ? "#6fbf7f" : "#9d9484"};font-weight:700`,
+                "color:#9d9484",
+            );
+        }
+        if (isComplete(ids)) console.log("%c/signal", "color:#df7350");
+        // Returning nothing keeps the console from printing `undefined` under
+        // a board somebody just asked to read.
+        return undefined;
+    }
+
+    /** Drain whatever the inline stub collected, then take over. */
+    const queued = window.pc?.queue ?? [];
+
+    window.pc = {
+        found,
+        signal: board,
+        /** The fifth beacon. Calling it is the find: it is the one beacon that
+            cannot be stumbled into, and the banner below names it. */
+        listen() {
+            found("log");
+            return "Listening. Walk it down.";
+        },
+        /** Polite, and the only way to play the hunt twice. */
+        forget() {
+            keep([]);
+            paint();
+            return "Tally cleared.";
+        },
+    };
+
+    for (const id of queued) found(id);
+    paint();
+
+    // A find in another tab writes the same key, and the browser reports that
+    // write here as a `storage` event, so the corner readout keeps up too.
+    window.addEventListener("storage", (event) => {
+        if (event.key === STORAGE_KEY || event.key === null) paint();
+    });
+
+    /**
+     * The banner.
+     *
+     * One call, four lines, on every page. It is the hint for the fifth beacon
+     * and the entry point for the other four, and the console is the right
+     * place for it: a reader who opens devtools on a flight club's website is
+     * exactly the reader this feature was built for.
+     */
+    console.log(
+        [
+            "%cPROP CULTURE FLIGHT CLUB",
+            "%cSomething on this site is still transmitting.",
+            "%cpc.signal()   what you have picked up so far",
+            "%cpc.listen()   point an ear at it",
+        ].join("\n"),
+        "color:#b84018;font-weight:700;letter-spacing:0.16em",
+        "color:#9d9484",
+        "color:#df7350",
+        "color:#df7350",
+    );
+</script>

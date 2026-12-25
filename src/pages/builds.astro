@@ -1,0 +1,245 @@
+---
+import Layout from "../components/Layout.astro";
+import { builds, partHref, retailers, type Part } from "../data/builds";
+
+const description =
+    "Two quads we recommend building: a sub-250 2.5-inch HD freestyle machine and a 65mm analog whoop. Full parts lists with prices, weights, and where to buy.";
+
+const retailerLabel = (part: Part) =>
+    part.retailer && part.retailer !== "direct"
+        ? retailers[part.retailer].name
+        : undefined;
+
+const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: "Prop Culture recommended builds",
+    description,
+    itemListElement: builds.map((build, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        name: build.name,
+        description: build.tagline,
+        url: `https://propculturefpv.com/builds#${build.slug}`,
+    })),
+};
+---
+
+<Layout title="Builds" description={description}>
+    <script
+        type="application/ld+json"
+        slot="structured-data"
+        set:html={JSON.stringify(structuredData)}
+    />
+
+    <section class="bg-ink-900 text-white">
+        <div class="max-w-4xl mx-auto px-6 py-20">
+            <h1
+                class="text-4xl md:text-5xl xl:text-6xl font-bold leading-tight"
+            >
+                Builds
+            </h1>
+            <p class="mt-6 text-lg text-ink-300">
+                Which quad to build depends on where you plan to fly. These are
+                the two we keep recommending: one that fits in a gym, one that
+                stays under the registration line outdoors. Complete lists, with
+                weights.
+            </p>
+
+            <div class="mt-8 flex flex-wrap gap-3">
+                {
+                    builds.map((b) => (
+                        <a
+                            href={`#${b.slug}`}
+                            class="inline-flex items-center rounded-xl bg-ink-800 hover:bg-rust-500 px-4 py-2 text-sm font-semibold transition"
+                        >
+                            {b.name}
+                        </a>
+                    ))
+                }
+            </div>
+
+            <p class="mt-8 text-sm text-ink-400">
+                Some part links are affiliate links. See the
+                <a
+                    href="/disclosure"
+                    class="text-rust-400 hover:text-rust-300 underline underline-offset-4"
+                    >disclosures</a
+                >.
+            </p>
+        </div>
+    </section>
+
+    {
+        builds.map((build, i) => (
+            <section
+                id={build.slug}
+                class:list={[
+                    "scroll-mt-24 py-20",
+                    i % 2 === 0
+                        ? "bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100"
+                        : "bg-white text-ink-900 dark:bg-ink-900 dark:text-ink-100",
+                ]}
+            >
+                <div class="max-w-4xl mx-auto px-6">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs uppercase tracking-wider font-bold text-rust-600 dark:text-rust-400">
+                            {build.audience}
+                        </span>
+                        <span class="text-xs uppercase tracking-wider font-bold text-ink-400 dark:text-ink-500">
+                            {build.video}
+                        </span>
+                    </div>
+                    <h2 class="mt-2 text-3xl md:text-4xl font-bold">
+                        {build.name}
+                    </h2>
+                    <p class="mt-2 text-lg text-ink-600 dark:text-ink-400">
+                        {build.tagline}
+                    </p>
+
+                    <div class="mt-8 grid gap-4 sm:grid-cols-4">
+                        {build.specs.map((s) => (
+                            <div class="rounded-xl border border-ink-200 dark:border-ink-700 px-4 py-3">
+                                <p class="text-xs uppercase tracking-wider font-semibold text-ink-500 dark:text-ink-400">
+                                    {s.label}
+                                </p>
+                                <p class="mt-1 font-semibold">{s.value}</p>
+                            </div>
+                        ))}
+                    </div>
+
+                    {build.intro.map((p) => (
+                        <p class="mt-6 text-lg text-ink-700 dark:text-ink-300">
+                            {p}
+                        </p>
+                    ))}
+
+                    <h3 class="mt-12 text-2xl font-bold">Parts</h3>
+                    <ul class="mt-4 divide-y divide-ink-200 dark:divide-ink-700 border-y border-ink-200 dark:border-ink-700">
+                        {build.parts.map((part) => (
+                            <li class="py-5 grid gap-x-6 gap-y-2 sm:grid-cols-[9rem_1fr_7rem]">
+                                <p class="text-xs uppercase tracking-wider font-bold text-rust-600 dark:text-rust-400 sm:pt-1">
+                                    {part.role}
+                                </p>
+                                <div>
+                                    <p class="font-semibold">
+                                        {partHref(part) ? (
+                                            <a
+                                                href={partHref(part)}
+                                                rel="nofollow sponsored noopener"
+                                                class="text-ink-900 dark:text-ink-100 underline decoration-rust-500 decoration-2 underline-offset-4 hover:text-rust-600 dark:hover:text-rust-400 transition"
+                                            >
+                                                {part.name}
+                                            </a>
+                                        ) : (
+                                            part.name
+                                        )}
+                                        {part.qty && (
+                                            <span class="ml-2 text-ink-500 dark:text-ink-400 font-normal">
+                                                {part.qty}
+                                            </span>
+                                        )}
+                                        {retailerLabel(part) && (
+                                            <span class="ml-2 text-xs uppercase tracking-wider text-ink-400 dark:text-ink-500 font-semibold">
+                                                {retailerLabel(part)}
+                                            </span>
+                                        )}
+                                    </p>
+                                    {part.note && (
+                                        <p class="mt-1 text-ink-600 dark:text-ink-400">
+                                            {part.note}
+                                        </p>
+                                    )}
+                                    {part.alt && (
+                                        <p class="mt-1 text-sm text-ink-500 dark:text-ink-400">
+                                            {part.altLabel ?? "Also fits"}:{" "}
+                                            {part.alt.map((a, i) => (
+                                                <>
+                                                    {i > 0 && ", "}
+                                                    <a
+                                                        href={partHref(a)}
+                                                        rel="nofollow sponsored noopener"
+                                                        class="underline underline-offset-4 hover:text-rust-600 dark:hover:text-rust-400 transition"
+                                                    >
+                                                        {a.name}
+                                                    </a>
+                                                </>
+                                            ))}
+                                        </p>
+                                    )}
+                                </div>
+                                <p class="text-ink-600 dark:text-ink-400 sm:text-right sm:pt-1">
+                                    <span class="font-semibold text-ink-900 dark:text-ink-100">
+                                        {part.price}
+                                    </span>
+                                    {part.weight && (
+                                        <span class="sm:block">
+                                            <span class="sm:hidden"> / </span>
+                                            {part.weight}
+                                        </span>
+                                    )}
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
+                    <p class="mt-4 text-ink-600 dark:text-ink-400">
+                        {build.total}
+                    </p>
+
+                    {build.weights.length > 0 && (
+                        <>
+                            <h3 class="mt-12 text-2xl font-bold">Weight Budget</h3>
+                            <dl class="mt-4 divide-y divide-ink-200 dark:divide-ink-700 border-y border-ink-200 dark:border-ink-700">
+                                {build.weights.map((w) => (
+                                    <div class="flex items-baseline justify-between gap-6 py-3">
+                                        <dt class="text-ink-700 dark:text-ink-300">
+                                            {w.label}
+                                        </dt>
+                                        <dd class="font-semibold tabular-nums">
+                                            {w.value}
+                                        </dd>
+                                    </div>
+                                ))}
+                            </dl>
+                            {build.weightNote && (
+                                <p class="mt-4 text-ink-600 dark:text-ink-400">
+                                    {build.weightNote}
+                                </p>
+                            )}
+                        </>
+                    )}
+
+                    <h3 class="mt-12 text-2xl font-bold">Build Notes</h3>
+                    <ul class="mt-4 space-y-3 text-lg text-ink-700 dark:text-ink-300">
+                        {build.notes.map((n) => (
+                            <li class="pl-5 border-l-2 border-ink-200 dark:border-ink-700">
+                                {n}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            </section>
+        ))
+    }
+
+    <section class="bg-white dark:bg-ink-900 py-20">
+        <div class="max-w-4xl mx-auto px-6 text-center">
+            <h2
+                class="text-2xl md:text-3xl font-bold text-ink-900 dark:text-ink-100"
+            >Building One Of These?</h2>
+            <p class="mt-4 text-lg text-ink-600 dark:text-ink-400">
+                Post your parts list in Discord before you order. Someone has
+                usually made the mistake already, and we run group builds so
+                nobody solders their first board alone.
+            </p>
+            <div class="mt-8">
+                <a
+                    href="https://discord.gg/tNTTPzkrra"
+                    class="inline-flex items-center justify-center px-6 py-3 rounded-full bg-rust-500 hover:bg-rust-600 text-white font-semibold font-display uppercase tracking-[0.08em] text-sm transition"
+                >
+                    Join the Club on Discord
+                </a>
+            </div>
+        </div>
+    </section>
+</Layout>

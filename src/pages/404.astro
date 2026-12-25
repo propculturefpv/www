@@ -1,0 +1,134 @@
+---
+import Layout from "../components/Layout.astro";
+
+/**
+ * The page for an address that is not here.
+ *
+ * The site had no 404 at all, so an unmatched URL got whatever Cloudflare
+ * serves by default: a bare white page with no nav, no way back and nothing on
+ * it that says whose site you are standing in. The links below are the actual
+ * repair, and they are the four places somebody who mistyped a URL or followed
+ * a dead link is most likely to have been heading.
+ *
+ * It is dressed as lost video because that is what a 404 is on a site about
+ * flying by camera: the link broke, not the aircraft. Nothing here blames the
+ * reader, and nothing here is a joke at their expense while they are lost.
+ *
+ * One of the five Find The Signal beacons sits here, and this is the one
+ * beacon nobody has to work for. Flying past the edge of the map is a thing
+ * everybody does eventually, and the reader who turns up here by accident has
+ * earned a small reward rather than a scolding. The claim is in a script, so a
+ * crawler getting a 404 is handed a 404 and nothing else.
+ */
+
+const description =
+    "That page is not here. Links back to the front page, the beginner guide, the calendar and the glossary.";
+---
+
+<Layout title="Lost Video" description={description} noindex>
+    <section class="bg-ink-900 text-white">
+        <div class="mx-auto max-w-4xl px-6 py-20">
+            {/* A real status code in the OSD, not a prop reading. The rule on
+            the `osd` utility in global.css is that it may only ever carry
+            values that are true, and the one number this page actually knows
+            about itself is the code it was served with. */}
+            <p class="osd text-rust-400">404</p>
+            <h1
+                class="mt-3 text-4xl font-bold leading-tight md:text-5xl xl:text-6xl"
+            >
+                Lost Video.
+            </h1>
+            <div class="mt-6 space-y-4 text-lg text-ink-300">
+                <p>
+                    There is no page at that address. Nothing went wrong on
+                    your end: either a link somewhere points at a page that
+                    moved, or the address has a character in it that should not
+                    be there.
+                </p>
+                <p>
+                    Same as it is in the air. You do not go looking for the
+                    quad where the picture went out, you go looking from the
+                    last thing you saw clearly.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <section
+        class="bg-ink-50 py-20 text-ink-900 dark:bg-ink-950 dark:text-ink-100"
+    >
+        <div class="mx-auto max-w-4xl px-6">
+            <h2 class="text-2xl font-bold md:text-3xl">The way back</h2>
+            <ul class="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2">
+                <li
+                    class="rounded-xl border border-ink-200 bg-white p-6 dark:border-ink-800 dark:bg-ink-900"
+                >
+                    <a
+                        href="/"
+                        class="font-display text-lg font-bold text-rust-600 underline-offset-4 hover:underline dark:text-rust-400"
+                    >
+                        The front page
+                    </a>
+                    <p class="mt-2 text-ink-600 dark:text-ink-400">
+                        Who the crew is, and when it next goes out.
+                    </p>
+                </li>
+                <li
+                    class="rounded-xl border border-ink-200 bg-white p-6 dark:border-ink-800 dark:bg-ink-900"
+                >
+                    <a
+                        href="/new-to-fpv"
+                        class="font-display text-lg font-bold text-rust-600 underline-offset-4 hover:underline dark:text-rust-400"
+                    >
+                        New to FPV
+                    </a>
+                    <p class="mt-2 text-ink-600 dark:text-ink-400">
+                        What to buy first, and what not to buy at all yet.
+                    </p>
+                </li>
+                <li
+                    class="rounded-xl border border-ink-200 bg-white p-6 dark:border-ink-800 dark:bg-ink-900"
+                >
+                    <a
+                        href="/events"
+                        class="font-display text-lg font-bold text-rust-600 underline-offset-4 hover:underline dark:text-rust-400"
+                    >
+                        Events
+                    </a>
+                    <p class="mt-2 text-ink-600 dark:text-ink-400">
+                        The calendar, with a map and directions on each one.
+                    </p>
+                </li>
+                <li
+                    class="rounded-xl border border-ink-200 bg-white p-6 dark:border-ink-800 dark:bg-ink-900"
+                >
+                    <a
+                        href="/glossary"
+                        class="font-display text-lg font-bold text-rust-600 underline-offset-4 hover:underline dark:text-rust-400"
+                    >
+                        Glossary
+                    </a>
+                    <p class="mt-2 text-ink-600 dark:text-ink-400">
+                        Every term you will hear at the field, defined.
+                    </p>
+                </li>
+            </ul>
+
+            <p class="mt-10 text-lg text-ink-600 dark:text-ink-400">
+                Still stuck, or landed here from one of our own links? Say so
+                in <a
+                    href="https://discord.gg/tNTTPzkrra"
+                    class="text-rust-600 underline underline-offset-4 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                    >Discord</a
+                > and somebody will fix it.
+            </p>
+        </div>
+    </section>
+</Layout>
+
+<script>
+    // Find The Signal: out of range. Claimed on arrival, because arriving is
+    // the whole trick. `window.pc` is created by the stub in SignalHunt.astro,
+    // which Layout renders above this script.
+    window.pc?.found("range");
+</script>

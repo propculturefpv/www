@@ -1,0 +1,219 @@
+---
+import AdminShell from "../../components/AdminShell.astro";
+import AdminStat from "../../components/AdminStat.astro";
+import { adminRefusal, checkAdmin } from "../../lib/admin/config";
+import { listEvents } from "../../lib/events/store";
+import { listClips } from "../../lib/admin/clips";
+import { ago, bytes } from "../../lib/admin/format";
+import { overview } from "../../lib/admin/store";
+
+// Not prerendered, and on this page it is not a preference. A prerendered
+// admin console would bake the build-time session (always signed out) into a
+// static file, which the middleware never sees, and the whole console would be
+// a public page showing whatever the build machine could read.
+export const prerender = false;
+
+// The middleware already refused anyone who should not be here. This asks
+// again anyway: the gate is one import away from being edited by somebody who
+// does not know this page exists, and a second check costs an HMAC verify.
+const gate = await checkAdmin(Astro.request);
+if (gate.state !== "admin") return adminRefusal(gate, Astro.url.pathname);
+const admin = gate.env;
+
+const now = Date.now();
+const counts = await overview(admin.db, now);
+
+// The calendar is markdown in the repo, so this is a build-time list rather
+// than a query. It is on the overview because an empty calendar is the single
+// most visible thing that can be wrong with this site, and it goes wrong by
+// nobody noticing rather than by anything breaking.
+const events = await listEvents(admin.db);
+const upcoming = events.filter((e) => (e.endDate ?? e.date).getTime() >= now);
+const nextUp = upcoming.sort(
+    (a, b) => a.date.getTime() - b.date.getTime(),
+)[0];
+
+// The bucket is optional, unlike D1: a deployment without it still has six
+// working panels, so this degrades instead of refusing the page.
+let clipCount = 0;
+let clipBytes = 0;
+let strandedClips = 0;
+let bucketReadable = false;
+if (admin.bucket) {
+    try {
+        const listing = await listClips(admin.bucket, now);
+        clipCount = listing.clips.length;
+        clipBytes = listing.bytes;
+        strandedClips = listing.clips.filter((c) => c.expired).length;
+        bucketReadable = true;
+    } catch (err) {
+        console.error("admin: could not list the clip bucket", err);
+    }
+}
+
+/**
+ * The only opinionated part of this page: things that want a human.
+ *
+ * Everything above is a number, and a number is not a prompt. These are, and
+ * the list is deliberately short. A console that always has eleven warnings on
+ * it is a console nobody reads, so an item only belongs here if an admin would
+ * actually do something about it today.
+ */
+const attention: Array<{ text: string; href?: string; tone: "warn" | "note" }> = [];
+
+if (upcoming.length === 0) {
+    attention.push({
+        text: "Nothing on the calendar. /events is showing an empty Upcoming list to everyone.",
+        href: "/admin/events",
+        tone: "warn",
+    });
+} else if (upcoming.length === 1) {
+    attention.push({
+        text: "One event left on the calendar.",
+        href: "/admin/events",
+        tone: "note",
+    });
+}
+
+if (counts.liveInvites > 0) {
+    attention.push({
+        text: `${counts.liveInvites} invite link${counts.liveInvites === 1 ? " is" : "s are"} live right now.`,
+        href: "/admin/invites",
+        tone: "note",
+    });
+}
+
+if (strandedClips > 0) {
+    attention.push({
+        text: `${strandedClips} clip${strandedClips === 1 ? " is" : "s are"} past three days and still in the bucket. The routes already refuse them; R2's lifecycle sweep is just behind.`,
+        href: "/admin/clips",
+        tone: "note",
+    });
+}
+
+if (counts.quarantined > 0) {
+    attention.push({
+        text: `${counts.quarantined} captured message${counts.quarantined === 1 ? "" : "s"} in the evidence log.`,
+        href: "/admin/quarantine",
+        tone: "warn",
+    });
+}
+
+if (admin.bucket && !bucketReadable) {
+    attention.push({
+        text: "The clip bucket is bound but would not list. The clips panel will be empty until that clears.",
+        tone: "warn",
+    });
+}
+---
+
+<AdminShell
+    active="index"
+    title="Overview"
+    blurb="What the club has on the server right now."
+>
+    <section>
+        <h2 class="sr-only">Counts</h2>
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <AdminStat
+                label="Members"
+                value={counts.members}
+                note={`${counts.newMembers} in the last 30 days`}
+                href="/admin/members"
+            />
+            <AdminStat
+                label="Pilot profiles"
+                value={counts.profiles}
+                note={`${counts.listedProfiles} listed in the directory`}
+                href="/admin/pilots"
+            />
+            <AdminStat
+                label="Upcoming events"
+                value={upcoming.length}
+                note={nextUp ? `Next ${ago(nextUp.date.getTime(), now)}` : "Calendar is empty"}
+                href="/admin/events"
+            />
+            <AdminStat
+                label="Live invites"
+                value={counts.liveInvites}
+                note="Single use, 15 minutes each"
+                href="/admin/invites"
+            />
+            <AdminStat
+                label="Clips up"
+                value={bucketReadable ? clipCount : "–"}
+                note={bucketReadable ? bytes(clipBytes) : "No bucket bound"}
+                href="/admin/clips"
+            />
+            <AdminStat
+                label="Live collections"
+                value={counts.liveCollections}
+                note="Expire with their clips"
+                href="/admin/clips"
+            />
+            <AdminStat
+                label="Hangar craft"
+                value={counts.craft}
+                note="Dumps are redacted on the way in"
+            />
+            <AdminStat
+                label="Downloads claimed"
+                value={counts.downloads}
+                note="One per member per clip"
+            />
+        </div>
+    </section>
+
+    <section class="mt-10">
+        <h2 class="text-lg font-bold text-ink-900 dark:text-ink-100">
+            Worth a look
+        </h2>
+        {
+            attention.length === 0 ? (
+                <p class="mt-3 text-ink-600 dark:text-ink-300">
+                    Nothing is asking for you. The calendar has events on it,
+                    no invites are open, and the log is quiet.
+                </p>
+            ) : (
+                <ul class="mt-3 space-y-2">
+                    {attention.map((item) => (
+                        <li
+                            class:list={[
+                                "border-l-2 bg-white px-4 py-3 text-sm dark:bg-ink-900",
+                                item.tone === "warn"
+                                    ? "border-signal-500 text-ink-800 dark:text-ink-200"
+                                    : "border-ink-300 text-ink-700 dark:border-ink-700 dark:text-ink-300",
+                            ]}
+                        >
+                            {item.text}
+                            {item.href && (
+                                <a
+                                    href={item.href}
+                                    class="ml-2 font-semibold text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                                >
+                                    Open →
+                                </a>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            )
+        }
+    </section>
+
+    <section class="mt-10 border-t border-ink-200 pt-6 dark:border-ink-800">
+        <h2 class="text-lg font-bold text-ink-900 dark:text-ink-100">
+            What this console does not do
+        </h2>
+        <p class="mt-3 max-w-2xl text-sm text-ink-600 dark:text-ink-300">
+            It reads. The only thing on it that changes anything is revoking an
+            invite and taking a clip down, and both of those post to routes that
+            already existed with their own checks. Membership is Discord guild
+            membership, so there is no account here to suspend; a pilot profile
+            is a member's own writing and is edited at
+            <code class="font-mono text-xs">/pilots/edit</code>; the hangar
+            holds redacted Betaflight dumps that nobody but their owner reads,
+            including you. Events are markdown in the repo.
+        </p>
+    </section>
+</AdminShell>

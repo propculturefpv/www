@@ -1,0 +1,299 @@
+---
+import "../../styles/global.css";
+import Layout from "../../components/Layout.astro";
+
+/**
+ * The ELRS bind phrase script, and how to use it.
+ *
+ * Open to everyone (OPEN_TOOLS in src/lib/tools-gate.mjs) because it keeps
+ * nothing: the page is text and a download, and the script it hands you runs
+ * on the radio. Still rendered per request so src/middleware.ts sees the
+ * visit, which is the rule for everything under /tools.
+ *
+ * The file itself lives at public/elrs/ELRSBIND.lua and not under
+ * public/tools/, which looks like the tidier address and would be gated: the
+ * middleware's rule is the path segment, so /tools/ELRSBIND.lua is a tool
+ * name it has never heard of and a download that redirects to a sign-in page.
+ *
+ * Three facts carry this page, and all three are things a bind phrase gets
+ * wrong silently:
+ *
+ *   - The phrase is not what binds anything. The UID is, and it is the first
+ *     six bytes of the md5 of -DMY_BINDING_PHRASE="<phrase>". So the table of
+ *     three nearly identical phrases is the whole argument of the page, and
+ *     the numbers in it are real: they were computed with that formula, not
+ *     invented to look plausible. Do not round them off or make up a fourth
+ *     row.
+ *   - A write reboots the device about 200 ms later, so the receiver has to be
+ *     told over the link it is about to leave. Receiver first, then
+ *     transmitter, which is what "Both" does on its own.
+ *   - ExpressLRS 4.1 is the firmware that answers this MSP call. Older
+ *     firmware does not answer at all, so "no answer" is a version, not a
+ *     fault, and the page says so rather than leaving somebody to re-seat
+ *     antennas over it.
+ *
+ * ExpressLRS ships its own bind tool now, and the page says so plainly near
+ * the end rather than burying it. Sending somebody to a worse tool by leaving
+ * the better one out is the one thing this page could do that would actually
+ * cost them something.
+ */
+export const prerender = false;
+
+const title = "Bind Phrase";
+const description =
+    "A one file EdgeTX script that sets an ExpressLRS bind phrase from the radio, on the transmitter, the receiver, or both, with nothing flashed and no laptop at the field.";
+
+const SCRIPT = "/elrs/ELRSBIND.lua";
+
+/**
+ * Real UIDs, from md5('-DMY_BINDING_PHRASE="' + phrase + '"') cut to six
+ * bytes. The point of the third row is that the trailing space is invisible,
+ * so it is written with a visible marker in the markup below.
+ */
+const examples = [
+    { phrase: "prop culture", uid: "59, 9, 221, 218, 11, 50", note: "what you meant to type" },
+    { phrase: "Prop Culture", uid: "82, 139, 109, 0, 105, 80", note: "two capitals, a different quad" },
+    { phrase: "prop culture ", uid: "34, 32, 205, 134, 24, 30", note: "one space on the end" },
+];
+
+const keys = [
+    {
+        key: "Scroll",
+        does: "Move between rows. In the phrase field it changes the character you are on; in the slot list it walks your saved phrases.",
+    },
+    {
+        key: "ENTER",
+        does: "Open a row. In the Name or Phrase field it keeps the character and moves one to the right. On the Slot row it opens the list, and closes it again.",
+    },
+    { key: "ENTER, held", does: "Done typing." },
+    { key: "EXIT", does: "Backspace in the field. From the rows, close the tool and save." },
+];
+
+/**
+ * What the file on the card looks like, shown rather than described. The
+ * numbers in the UID table below are real md5 output; this one is just a
+ * shape, so keep the phrases obviously fake.
+ */
+const settingsFile = `{
+  "target": "tx",
+  "selected": 2,
+  "phrases": [
+    "an unnamed phrase",
+    { "name": "kiln", "phrase": "and this is slot 2" }
+  ]
+}`;
+
+const h2 = "text-3xl font-bold text-ink-900 dark:text-ink-100 mt-16 mb-4";
+const p = "mt-4 text-lg text-ink-600 dark:text-ink-300";
+const code = "rounded bg-ink-100 dark:bg-ink-800 px-1.5 py-0.5 font-mono text-base text-ink-900 dark:text-ink-100";
+---
+
+<Layout title={title} description={description}>
+    <div class="max-w-3xl mx-auto px-6">
+        <div class="py-12 lg:py-16">
+            <p class="uppercase tracking-wide text-sm font-bold text-rust-600 dark:text-rust-400">
+                Radio tool
+            </p>
+            <h1 class="text-4xl lg:text-5xl font-bold text-ink-900 dark:text-ink-100 mt-2">
+                Bind Phrase
+            </h1>
+            <p class={p}>
+                Changing a bind phrase used to mean a laptop, the configurator
+                and a reflash at both ends. On ExpressLRS 4.1 it's a script in
+                the Tools menu instead: you type the phrase, pick the
+                transmitter or the receiver or both, and the device hashes it
+                and reboots onto it about a fifth of a second later. No cable,
+                no WiFi mode, no rebuild.
+            </p>
+
+            <div class="mt-10 rounded-2xl border border-ink-200 dark:border-ink-700 bg-white dark:bg-ink-900 p-6">
+                <a
+                    href={SCRIPT}
+                    download="ELRSBIND.lua"
+                    class="inline-block rounded bg-rust-600 hover:bg-rust-700 px-5 py-3 font-bold text-white"
+                >
+                    Download ELRSBIND.lua
+                </a>
+                <p class="mt-4 text-ink-600 dark:text-ink-300">
+                    One file, plain text, nothing else to install. Copy it to <code class={code}
+                        >/SCRIPTS/TOOLS/</code
+                    > on the radio's SD card and it turns up in the Tools menu as
+                    Bind Phrase. Read it first if you like; that's half the reason
+                    it's one file.
+                </p>
+            </div>
+
+            <h2 class={h2}>What You Need</h2>
+            <p class={p}>
+                ExpressLRS 4.1 or newer on whatever you're changing. That's the
+                firmware which answers the call this uses, and it's ESP only,
+                so anything that runs it can hash a phrase on its own. Older
+                firmware doesn't answer at all: the script tries twelve times
+                over six seconds and then tells you the version is the problem,
+                rather than sitting on "reading" while you check antennas.
+            </p>
+            <p class={p}>
+                An EdgeTX radio with the module talking CRSF, which is the
+                normal way an ELRS module is wired up. The script only draws
+                text, so it works the same on a 128 by 64 screen as it does on
+                a colour one.
+            </p>
+            <p class={p}>
+                A powered, connected quad if the receiver is what you're
+                setting, because that write goes out over the control link. The
+                transmitter module answers whether or not anything is switched
+                on.
+            </p>
+
+            <h2 class={h2}>Using It</h2>
+            <table class="mt-6 w-full text-left">
+                <tbody>
+                    {
+                        keys.map((row) => (
+                            <tr class="border-t border-ink-200 dark:border-ink-700">
+                                <th class="align-top py-3 pr-6 font-mono text-sm whitespace-nowrap text-rust-600 dark:text-rust-400">
+                                    {row.key}
+                                </th>
+                                <td class="py-3 text-ink-600 dark:text-ink-300">{row.does}</td>
+                            </tr>
+                        ))
+                    }
+                </tbody>
+            </table>
+            <p class={p}>
+                The Name and Phrase fields are both views of whichever slot
+                is selected, so picking slot 3 shows you slot 3 and editing
+                either field changes that slot. The bottom line shows the UID
+                the device reports back, which is the only thing on the screen
+                worth trusting.
+            </p>
+
+            <h2 class={h2}>Set The Receiver First</h2>
+            <p class={p}>
+                Writing a phrase reboots the device roughly 200 ms later. On a
+                receiver that's the far end of the link you just spoke over, so
+                it has to be told while it's still listening on the old phrase,
+                and then the transmitter follows. Do it the other way round and
+                the receiver is sitting on a phrase nothing is talking on,
+                which looks exactly like a dead quad.
+            </p>
+            <p class={p}>
+                Pick Both and the script does that order for you: receiver,
+                a pause for the reboot, transmitter, then it reads the module
+                back so you can see the UID both ends landed on.
+            </p>
+
+            <h2 class={h2}>Eight Phrases, Each With A Name</h2>
+            <p class={p}>
+                Your phrases live in a file next to the script, <code class={code}
+                    >/SCRIPTS/TOOLS/elrsbind.json</code
+                >. Up to eight of them, plus which one you are on and which
+                target you picked. Power the radio down on slot 2 and it comes
+                back up on slot 2, which is the point of keeping the file at
+                all.
+            </p>
+            <p class={p}>
+                Give each one a name and the Slot row stops being a number you
+                have to remember. A name is up to 16 characters, and it never
+                goes anywhere near the link: the device only ever sees the
+                phrase. You can name a slot on a computer and leave the phrase
+                empty, then type the phrase on the radio when you are standing
+                next to the quad.
+            </p>
+            <pre class="mt-6 overflow-x-auto rounded-xl bg-ink-100 dark:bg-ink-800 p-4 font-mono text-sm text-ink-900 dark:text-ink-100"><code>{settingsFile}</code></pre>
+            <p class={p}>
+                An entry is either a bare phrase or an object with a name
+                beside it, so a file you wrote before names existed still
+                works. Fill it in on a computer or let the tool write it,
+                whichever you like. The order never changes on its own: a
+                phrase you use is not shuffled to the top, because slot 2
+                moving around is how you end up sending the wrong one. To add
+                one, open the Slot list, scroll past the last entry to the
+                empty slot, and type.
+            </p>
+            <p class={p}>
+                It is written when you send a phrase and when you close the
+                tool. Keys it doesn't recognise are dropped when it writes, so
+                don't keep notes in there. A file it can't parse is ignored
+                rather than fatal: the tool opens with nothing saved instead of
+                refusing to start over a stray comma. An index pointing past
+                the end of the list lands you on the empty slot and sends
+                nothing, rather than guessing at a phrase you didn't choose.
+            </p>
+
+            <h2 class={h2}>What A Phrase Really Is</h2>
+            <p class={p}>
+                Your phrase isn't what binds anything. The UID is, and it's the
+                first six bytes of the md5 of <code class={code}
+                    >-DMY_BINDING_PHRASE="your phrase"</code
+                >, which is exactly what the configurator computes. That's why
+                a phrase typed on the radio and the same phrase typed into the
+                configurator give you the same link. It also means the phrase
+                is picky in ways a screen won't show you.
+            </p>
+            <div class="mt-6 overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="text-ink-400 text-xs uppercase tracking-wide">
+                        <tr>
+                            <th class="pb-2 pr-6">Phrase</th>
+                            <th class="pb-2 pr-6">UID</th>
+                            <th class="pb-2">&nbsp;</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {
+                            examples.map((row) => (
+                                <tr class="border-t border-ink-200 dark:border-ink-700">
+                                    <td class="py-3 pr-6 font-mono whitespace-nowrap text-ink-900 dark:text-ink-100">
+                                        {row.phrase.endsWith(" ") ? (
+                                            <Fragment>
+                                                {row.phrase.trimEnd()}
+                                                <span class="text-rust-600 dark:text-rust-400">␣</span>
+                                            </Fragment>
+                                        ) : (
+                                            row.phrase
+                                        )}
+                                    </td>
+                                    <td class="py-3 pr-6 font-mono tabular-nums whitespace-nowrap text-ink-600 dark:text-ink-300">
+                                        {row.uid}
+                                    </td>
+                                    <td class="py-3 text-ink-500 dark:text-ink-400">{row.note}</td>
+                                </tr>
+                            ))
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class={p}>
+                Three phrases you'd read as the same thing, three completely
+                different radios. The script draws brackets hard against what
+                you typed so a space on the end is visible, and upper case is
+                in the character set because the hash cares about it.
+            </p>
+            <p class={p}>
+                Type four to six numbers separated by commas and it sends those
+                as a raw UID instead, padded out to six bytes with zeroes at
+                the front. Same rule the configurator follows, and it's how you
+                match a receiver somebody else bound without knowing the words
+                they used.
+            </p>
+
+            <h2 class={h2}>One File, And The Official One</h2>
+            <p class={p}>
+                ExpressLRS ships a bind tool of its own now, in the ELRS Lua
+                package, and it does more than this: it'll put the transmitter
+                into bind mode, unbind a receiver, and it has a proper colour
+                interface. If you've already got that installed, use it.
+            </p>
+            <p class={p}>
+                This one is a single file with no dependencies, which is what
+                you want when you're copying a script onto somebody else's
+                radio at the field. That's the case it's really for. Somebody
+                turns up with a secondhand quad and no idea what phrase it's
+                on, and you can read the receiver's UID, put your own phrase on
+                both ends and have them in the air on your link before the pack
+                is warm.
+            </p>
+        </div>
+    </div>
+</Layout>

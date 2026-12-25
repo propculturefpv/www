@@ -1,0 +1,658 @@
+---
+import Layout from "../../components/Layout.astro";
+import { readViewer } from "../../lib/auth/viewer";
+import { MAX_CLIP_BYTES, TTL_DAYS } from "../../lib/clips/config";
+import { formatSize } from "../../lib/clips/format.js";
+
+const title = "Clip Drop";
+const description =
+    "Hand someone a clip without putting it on YouTube. Upload it, send the link, and it deletes itself after three days.";
+
+const maxSize = formatSize(MAX_CLIP_BYTES);
+
+// This page renders differently for a signed in member, so it cannot be
+// prerendered. Astro's default output is static, and a static build would bake
+// whatever `readViewer` returned at build time, which is always signed out.
+// The page would then show the sign in gate to everyone, for ever, while
+// /api/auth/me cheerfully reported them as signed in.
+export const prerender = false;
+
+const viewer = await readViewer(Astro.request);
+---
+
+<Layout title={title} description={description}>
+    <div class="max-w-3xl mx-auto px-6">
+        <div class="py-12 lg:py-16">
+            <p
+                class="uppercase tracking-wide text-sm font-bold text-rust-600 dark:text-rust-400"
+            >
+                Prop Culture
+            </p>
+            <h1
+                class="text-4xl lg:text-5xl font-bold text-ink-900 dark:text-ink-100 mt-2"
+            >
+                {title}
+            </h1>
+            <p class="max-w-2xl mt-6 text-lg text-ink-600 dark:text-ink-300">
+                For the clip you want one person to see tonight. Not a channel
+                and not an album. Drop the file, send the link, and in {
+                    TTL_DAYS
+                } days it is deleted and the link stops working.
+            </p>
+            <p class="max-w-2xl mt-3 text-ink-600 dark:text-ink-300">
+                Anyone with the link can watch it while it is up, so the link is
+                the thing to be careful with. Putting a clip up and taking a copy
+                of one both need a club account; watching does not. Each member
+                can download a given clip once. If you want it gone sooner, the
+                delete button on your own clips works from this browser.
+            </p>
+
+            {
+                !viewer.signedIn && (
+                    <div
+                        id="signed-out-gate"
+                        class="mt-10 rounded border-2 border-dashed border-ink-300 dark:border-ink-700 p-10 text-center"
+                    >
+                        <p class="text-ink-600 dark:text-ink-300">
+                            Uploading needs a club account, and the account is
+                            your Discord.
+                        </p>
+                        <a
+                            id="signin"
+                            href="/api/auth/discord/start?next=/tools/drop/"
+                            class="inline-block mt-4 rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition"
+                        >
+                            Sign in with Discord
+                        </a>
+                    </div>
+                )
+            }
+
+            {
+                viewer.signedIn && (
+                    <Fragment>
+                        <p
+                            id="uploading-as"
+                            class="mt-10 text-sm text-ink-500 dark:text-ink-400"
+                        >
+                            Uploading as{" "}
+                            <strong class="text-ink-700 dark:text-ink-300">
+                                {viewer.session.handle}
+                            </strong>
+                        </p>
+
+                        <div
+                            id="drop"
+                            data-max={MAX_CLIP_BYTES}
+                            class="mt-3 rounded border-2 border-dashed border-ink-300 dark:border-ink-700 p-10 text-center transition"
+                        >
+                            <p class="text-ink-600 dark:text-ink-300">
+                                Drop clips here, or
+                            </p>
+                            <label
+                                class="inline-block mt-3 rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition cursor-pointer"
+                            >
+                                Choose files
+                                <input id="file" type="file" accept="video/*" multiple class="hidden" />
+                            </label>
+                            <p class="mt-4 text-sm text-ink-500 dark:text-ink-400">
+                                MP4, MOV or WebM, up to {maxSize}. As many as
+                                you like.
+                            </p>
+                        </div>
+
+                        {/* One row per dropped file. Built in the script from
+                        the File objects, because the name comes from the file
+                        and is never typed. */}
+                        <div id="queue" class="hidden mt-8">
+                            {/* Prefilled from the dropped folder's name when
+                            there was one, and editable either way, because the
+                            folder on the card is rarely what you would call the
+                            night when handing it to someone. */}
+                            <label
+                                class="block text-sm font-semibold text-ink-700 dark:text-ink-300"
+                            >
+                                Name this collection
+                                <input
+                                    id="collectionTitle"
+                                    type="text"
+                                    maxlength="120"
+                                    placeholder="Saturday at Leawood"
+                                    class="block w-full mt-2 rounded border border-ink-300 dark:border-ink-700 bg-white dark:bg-ink-900 px-3 py-2 font-normal"
+                                />
+                            </label>
+
+                            <ul id="queueList" class="mt-6 space-y-3"></ul>
+
+                            <div class="mt-6 flex flex-wrap gap-3">
+                                <button
+                                    id="go"
+                                    type="button"
+                                    class="rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition cursor-pointer disabled:opacity-50"
+                                    >Upload</button
+                                >
+                                <button
+                                    id="cancel"
+                                    type="button"
+                                    class="hidden rounded border border-ink-300 dark:border-ink-600 font-semibold px-5 py-2.5 transition cursor-pointer"
+                                    >Cancel</button
+                                >
+                                <button
+                                    id="copyAll"
+                                    type="button"
+                                    class="hidden rounded border border-ink-300 dark:border-ink-600 font-semibold px-5 py-2.5 transition cursor-pointer"
+                                    >Copy all links</button
+                                >
+                                <button
+                                    id="clear"
+                                    type="button"
+                                    class="hidden rounded border border-ink-300 dark:border-ink-600 font-semibold px-5 py-2.5 transition cursor-pointer"
+                                    >Start over</button
+                                >
+                            </div>
+
+                            <p
+                                id="summary"
+                                class="mt-3 text-sm text-ink-500 dark:text-ink-400"
+                            >
+                            </p>
+                        </div>
+
+                        <p
+                            id="err"
+                            class="hidden mt-6 rounded border border-danger-300 dark:border-danger-900 bg-danger-50 dark:bg-danger-950 px-4 py-3 text-danger-700 dark:text-danger-300"
+                        >
+                        </p>
+
+                        <div id="mine" class="hidden mt-12">
+                            <h2
+                                class="text-xl font-bold text-ink-900 dark:text-ink-100"
+                            >Still Up</h2>
+                            <p class="mt-2 text-sm text-ink-500 dark:text-ink-400">
+                                Clips you put up from this browser. This list lives in
+                                this browser only, so it is empty on your phone even if
+                                the clips are not.
+                            </p>
+                            <ul id="mineList" class="mt-4 space-y-2"></ul>
+                        </div>
+                    </Fragment>
+                )
+            }
+
+            <div class="mt-14 text-sm text-ink-500 dark:text-ink-400 max-w-2xl space-y-3">
+                <p>
+                    Everything is deleted after {TTL_DAYS} days: the file, the
+                    thumbnail and the link. There is no copy kept and no way to
+                    get one back, so this is for handing a clip over, not for
+                    storing it.
+                </p>
+                <p>
+                    Looking for the tool that finds the good bits of a pack
+                    first? That is the <a
+                        href="/tools/clips/"
+                        class="text-rust-600 dark:text-rust-400 hover:underline"
+                        >Clip Finder</a
+                    >, and it never uploads anything.
+                </p>
+            </div>
+        </div>
+    </div>
+</Layout>
+
+<script>
+    import { upload, mine, forget, nameFromFile } from "../../lib/clips/upload.js";
+    import { readDrop } from "../../lib/clips/dropzone.js";
+    import { formatSize as fmtSize } from "../../lib/clips/format.js";
+
+    const $ = (id) => document.getElementById(id);
+    const drop = $("drop");
+
+    // Signed out renders no upload UI at all. Nothing past this guard may
+    // assume any of those elements exist.
+    if (!drop) {
+        // Nothing to wire up.
+    } else {
+    const MAX_BYTES = Number(drop.dataset.max || 0);
+
+    /** One entry per dropped file: the File, its row, and where it got to. */
+    let queue = [];
+    let controller = null;
+    let running = false;
+    /** Taken from the dropped folder's name, when there was one. */
+    let dayTitle = "";
+    /**
+     * Set once a run has finished and written its result.
+     *
+     * `summarise()` runs again in the upload's `finally`, and without this it
+     * overwrites "4 of 4 uploaded, one link for all of them" with the queue
+     * summary the pilot was reading before they pressed the button.
+     */
+    let finished = false;
+    /**
+     * Folder name to whatever the pilot renamed it to.
+     *
+     * Keyed on the original folder name rather than an index, so the mapping
+     * survives a re-render when more clips are dropped onto a queue that has
+     * already been edited. Renaming "Lux5" to "Lux 5 (new arm)" must not be
+     * undone by dragging in one more clip.
+     */
+    const groupNames = new Map();
+
+
+    function showError(message) {
+        $("err").textContent = message;
+        $("err").classList.remove("hidden");
+    }
+    const clearError = () => $("err").classList.add("hidden");
+
+    /**
+     * Builds a row with the DOM rather than innerHTML.
+     *
+     * The filename is shown verbatim and comes from whatever the pilot dropped,
+     * so it goes in through textContent. Interpolating it into a template
+     * string would make a file named with a script tag an XSS on the uploader's
+     * own page.
+     */
+    function makeRow(entry) {
+        const li = document.createElement("li");
+        li.className =
+            "rounded border border-ink-200 dark:border-ink-700 p-4";
+
+        const top = document.createElement("div");
+        top.className = "flex items-baseline justify-between gap-4";
+        const name = document.createElement("span");
+        name.className = "font-semibold text-ink-900 dark:text-ink-100 truncate";
+        name.textContent = entry.name;
+        const size = document.createElement("span");
+        size.className = "shrink-0 text-sm text-ink-500 dark:text-ink-400";
+        size.textContent = fmtSize(entry.file.size);
+        top.append(name, size);
+
+
+
+        const barWrap = document.createElement("div");
+        barWrap.className =
+            "mt-3 hidden h-1.5 w-full overflow-hidden rounded bg-ink-200 dark:bg-ink-800";
+        const bar = document.createElement("div");
+        bar.className = "h-full bg-rust-600 transition-all";
+        bar.style.width = "0%";
+        barWrap.append(bar);
+
+        const status = document.createElement("p");
+        status.className = "mt-2 text-sm text-ink-500 dark:text-ink-400";
+        status.textContent = "Waiting";
+
+        const link = document.createElement("a");
+        link.className =
+            "mt-2 hidden text-sm text-rust-600 dark:text-rust-400 hover:underline break-all";
+
+        li.append(top, barWrap, status, link);
+        entry.row = { li, barWrap, bar, status, link };
+        return li;
+    }
+
+    /** The name a group currently carries: the pilot's edit, else the folder. */
+    const groupName = (original) =>
+        groupNames.has(original) ? groupNames.get(original) : original;
+
+    /** An editable heading for one aircraft. */
+    function makeGroupHeading(original) {
+        const li = document.createElement("li");
+        li.className = "pt-2";
+        const input = document.createElement("input");
+        input.type = "text";
+        input.maxLength = 120;
+        input.value = groupName(original);
+        input.dataset.group = original;
+        input.setAttribute("aria-label", `Name for the ${original} group`);
+        input.className =
+            "w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-sm font-bold uppercase tracking-wide text-rust-600 dark:text-rust-400 hover:border-ink-300 dark:hover:border-ink-700 focus:border-rust-500 focus:outline-none";
+        input.addEventListener("input", () => groupNames.set(original, input.value));
+        li.append(input);
+        return li;
+    }
+
+    function render() {
+        const list = $("queueList");
+        const originals = [...new Set(queue.map((e) => e.group))].sort((a, b) =>
+            a === "" ? -1 : b === "" ? 1 : String(a).localeCompare(String(b)),
+        );
+        const nodes = [];
+        for (const original of originals) {
+            // Loose clips get no heading. Naming them would imply they are a
+            // group, and they are precisely the ones that are not.
+            if (original) nodes.push(makeGroupHeading(original));
+            for (const e of queue.filter((x) => x.group === original)) nodes.push(makeRow(e));
+        }
+        list.replaceChildren(...nodes);
+        $("queue").classList.toggle("hidden", queue.length === 0);
+        $("clear").classList.toggle("hidden", queue.length === 0 || running);
+        $("go").textContent =
+            queue.length > 1 ? `Upload ${queue.length} clips` : "Upload";
+        summarise();
+    }
+
+    function summarise() {
+        if (finished) return;
+        const total = queue.reduce((n, e) => n + e.file.size, 0);
+        const done = queue.filter((e) => e.url).length;
+        $("summary").textContent = running
+            ? `${done} of ${queue.length} uploaded`
+            : queue.length
+              ? `${queue.length} clip${queue.length === 1 ? "" : "s"}, ${fmtSize(total)}` +
+                (queue.length > 1 ? ". They will share one link." : "")
+              : "";
+    }
+
+    /** Queue files that arrived with an aircraft name attached. */
+    function addGrouped(pairs) {
+        finished = false;
+        const kept = [];
+        for (const { file, group } of pairs) {
+            if (!file || !file.size) continue;
+            if (MAX_BYTES && file.size > MAX_BYTES) { kept.push({ file, group, tooBig: true }); continue; }
+            if (queue.some((e) => e.file.name === file.name && e.file.size === file.size)) continue;
+            queue.push({ file, name: nameFromFile(file), group: group || "", url: "" });
+        }
+        const tooBig = kept.filter((k) => k.tooBig);
+        if (tooBig.length) {
+            showError(
+                `${tooBig.map((k) => k.file.name).join(", ")} ${tooBig.length === 1 ? "is" : "are"} over the ${fmtSize(MAX_BYTES)} limit and ${tooBig.length === 1 ? "was" : "were"} left out.`,
+            );
+        }
+        // Aircraft together, then by name inside each, so the queue reads the
+        // way the folders on the card do.
+        queue.sort(
+            (a, b) =>
+                String(a.group).localeCompare(String(b.group)) ||
+                a.file.name.localeCompare(b.file.name, undefined, { numeric: true }),
+        );
+        render();
+    }
+
+    function add(list) {
+        const incoming = [...list].filter((f) => f && f.size > 0);
+        if (!incoming.length) return;
+        clearError();
+
+        const tooBig = incoming.filter((f) => MAX_BYTES && f.size > MAX_BYTES);
+        const ok = incoming.filter((f) => !MAX_BYTES || f.size <= MAX_BYTES);
+        if (tooBig.length) {
+            showError(
+                `${tooBig.map((f) => f.name).join(", ")} ${tooBig.length === 1 ? "is" : "are"} over the ${fmtSize(MAX_BYTES)} limit and ${tooBig.length === 1 ? "was" : "were"} left out.`,
+            );
+        }
+
+        // Sorted by name so a session reads in the order it was flown. The
+        // goggle numbers its files, and dragging a selection hands them over in
+        // whatever order the OS felt like.
+        for (const file of ok) {
+            if (queue.some((e) => e.file.name === file.name && e.file.size === file.size)) continue;
+            queue.push({ file, name: nameFromFile(file), group: "", url: "" });
+        }
+        queue.sort((a, b) => a.file.name.localeCompare(b.file.name, undefined, { numeric: true }));
+        render();
+    }
+
+    $("file").addEventListener("change", (e) => add(e.target.files));
+
+    ["dragenter", "dragover"].forEach((ev) =>
+        drop.addEventListener(ev, (e) => {
+            e.preventDefault();
+            drop.classList.add("border-rust-500");
+        }),
+    );
+    ["dragleave", "drop"].forEach((ev) =>
+        drop.addEventListener(ev, (e) => {
+            e.preventDefault();
+            drop.classList.remove("border-rust-500");
+        }),
+    );
+    drop.addEventListener("drop", async (e) => {
+        // Read the folder structure rather than the flat file list: a pilot's
+        // evening comes off the card as one folder per aircraft, and that is
+        // exactly the grouping the collection wants.
+        try {
+            const read = await readDrop(e.dataTransfer);
+            if (read.title) {
+                dayTitle = read.title;
+                // Only prefill an untouched field. Overwriting a name the pilot
+                // already typed because they dragged in one more folder would
+                // be maddening.
+                const field = $("collectionTitle");
+                if (field && !field.value) field.value = read.title;
+            }
+            addGrouped([
+                ...read.loose.map((file) => ({ file, group: "" })),
+                ...read.groups.flatMap((g) => g.files.map((file) => ({ file, group: g.title }))),
+            ]);
+        } catch {
+            // Any browser that will not hand over entries still gives files.
+            if (e.dataTransfer.files.length) add(e.dataTransfer.files);
+        }
+    });
+
+    $("clear").addEventListener("click", () => {
+        queue = [];
+        $("file").value = "";
+        $("copyAll").classList.add("hidden");
+        clearError();
+        render();
+    });
+
+    $("cancel").addEventListener("click", () => controller && controller.abort());
+
+    $("go").addEventListener("click", async () => {
+        if (!queue.length || running) return;
+        running = true;
+        finished = false;
+        clearError();
+        controller = new AbortController();
+        $("go").disabled = true;
+        $("cancel").classList.remove("hidden");
+        $("clear").classList.add("hidden");
+
+        // More than one clip becomes a collection, so the pilot hands over one
+        // link instead of a wall of them. A single clip stays a plain clip;
+        // wrapping it would just add a page to click through.
+        const postCollection = async (body) => {
+            const res = await fetch("/api/collections", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(body),
+                signal: controller.signal,
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.error || "Could not start a collection.");
+            }
+            return res.json();
+        };
+
+        let collection = null;
+        /** Aircraft name to the sub-collection it became. */
+        const groupIds = new Map();
+        try {
+            if (queue.length > 1) {
+                collection = await postCollection({
+                    title: ($("collectionTitle").value || dayTitle || "").trim(),
+                });
+
+                // One sub-collection per aircraft folder, made up front so a
+                // clip never has to wait on its group being created.
+                for (const name of [...new Set(queue.map((e) => e.group).filter(Boolean))]) {
+                    try {
+                        const sub = await postCollection({
+                            title: (groupName(name) || name).trim(),
+                            parentId: collection.id,
+                        });
+                        groupIds.set(name, sub.id);
+                    } catch {
+                        // A group that cannot be created is not worth losing the
+                        // clips over; they land in the day itself instead.
+                    }
+                }
+            }
+
+            for (const entry of queue) {
+                if (controller.signal.aborted) break;
+                if (entry.url) continue;
+
+                entry.row.barWrap.classList.remove("hidden");
+                entry.row.status.textContent = "Starting";
+                const started = performance.now();
+
+                try {
+                    const clip = await upload(entry.file, {
+                        title: entry.name,
+                        collectionId:
+                            (entry.group && groupIds.get(entry.group)) ||
+                            (collection ? collection.id : ""),
+                        signal: controller.signal,
+                        onProgress: (p) => {
+                            if (p.phase === "probing") {
+                                entry.row.status.textContent = "Reading the file";
+                                return;
+                            }
+                            if (p.phase === "finishing") {
+                                entry.row.bar.style.width = "100%";
+                                entry.row.status.textContent = "Finishing";
+                                return;
+                            }
+                            const pct = p.total ? (100 * p.sent) / p.total : 0;
+                            entry.row.bar.style.width = `${Math.min(100, pct).toFixed(1)}%`;
+                            const secs = (performance.now() - started) / 1000;
+                            const rate = p.sent / Math.max(secs, 0.001);
+                            entry.row.status.textContent =
+                                `${fmtSize(p.sent)} of ${fmtSize(p.total)}` +
+                                (rate > 0 ? ` · ${fmtSize(rate)}/s` : "");
+                        },
+                    });
+                    entry.url = clip.url;
+                    entry.row.bar.style.width = "100%";
+                    entry.row.status.textContent = "Up";
+                    entry.row.link.href = clip.url;
+                    entry.row.link.textContent = clip.url;
+                    entry.row.link.classList.remove("hidden");
+                } catch (err) {
+                    if (err.name === "AbortError" || /cancelled/i.test(err.message)) throw err;
+                    // One bad clip must not take the rest of the session with
+                    // it, so record it on its own row and keep going.
+                    entry.row.status.textContent = err.message;
+                    entry.row.status.className = "mt-2 text-sm text-danger-600 dark:text-danger-400";
+                }
+                summarise();
+            }
+
+            const uploaded = queue.filter((e) => e.url);
+            if (collection && uploaded.length) {
+                const groups = groupIds.size;
+                $("summary").textContent =
+                    `${uploaded.length} of ${queue.length} uploaded` +
+                    (groups ? ` across ${groups} aircraft` : "") +
+                    ". One link for all of them:";
+                const a = document.createElement("a");
+                a.href = collection.url;
+                a.textContent = collection.url;
+                a.className = "block mt-2 font-semibold text-rust-600 dark:text-rust-400 hover:underline break-all";
+                $("summary").after(a);
+                $("copyAll").dataset.link = collection.url;
+                $("copyAll").textContent = "Copy collection link";
+                $("copyAll").classList.remove("hidden");
+                finished = true;
+            } else if (uploaded.length === 1) {
+                $("copyAll").dataset.link = uploaded[0].url;
+                $("copyAll").textContent = "Copy link";
+                $("copyAll").classList.remove("hidden");
+                finished = true;
+            }
+            renderMine();
+        } catch (err) {
+            showError(
+                err.name === "AbortError" || /cancelled/i.test(err.message)
+                    ? "Upload cancelled. Anything already finished is still up."
+                    : err.message,
+            );
+        } finally {
+            running = false;
+            controller = null;
+            $("go").disabled = false;
+            $("cancel").classList.add("hidden");
+            $("clear").classList.remove("hidden");
+            summarise();
+        }
+    });
+
+    $("copyAll").addEventListener("click", async () => {
+        const link = $("copyAll").dataset.link || "";
+        try {
+            await navigator.clipboard.writeText(link);
+            const was = $("copyAll").textContent;
+            $("copyAll").textContent = "Copied";
+            setTimeout(() => ($("copyAll").textContent = was), 2000);
+        } catch {
+            showError("Could not reach the clipboard. The link is above.");
+        }
+    });
+
+    async function remove(id) {
+        let token = "";
+        try {
+            token = JSON.parse(localStorage.getItem("pc.clips") || "{}")[id] || "";
+        } catch {}
+        if (!token) return;
+        const res = await fetch(`/api/clips/${id}`, {
+            method: "DELETE",
+            headers: { "x-clip-token": token },
+        });
+        if (res.ok || res.status === 404 || res.status === 410) {
+            forget(id);
+            renderMine();
+        } else {
+            const body = await res.json().catch(() => ({}));
+            showError(body.error || "Could not delete that clip.");
+        }
+    }
+
+    function renderMine() {
+        const clips = mine();
+        if (!clips.length) {
+            $("mine").classList.add("hidden");
+            return;
+        }
+        $("mine").classList.remove("hidden");
+        $("mineList").replaceChildren(
+            ...clips.map((c) => {
+                const hours = Math.max(0, Math.round((c.expiresAt - Date.now()) / 3600000));
+                const li = document.createElement("li");
+                li.className =
+                    "flex items-center justify-between gap-4 rounded border border-ink-200 dark:border-ink-700 px-4 py-3";
+                const a = document.createElement("a");
+                a.href = `/c/${c.id}`;
+                a.className = "text-rust-600 dark:text-rust-400 hover:underline truncate";
+                a.textContent = `/c/${c.id}`;
+                const right = document.createElement("span");
+                right.className = "flex items-center gap-3 shrink-0";
+                const left = document.createElement("span");
+                left.className = "text-sm text-ink-500 dark:text-ink-400";
+                left.textContent = hours >= 24 ? `${Math.floor(hours / 24)}d left` : `${hours}h left`;
+                const del = document.createElement("button");
+                del.type = "button";
+                del.dataset.del = c.id;
+                del.className = "text-sm text-danger-600 dark:text-danger-400 hover:underline cursor-pointer";
+                del.textContent = "Delete";
+                right.append(left, del);
+                li.append(a, right);
+                return li;
+            }),
+        );
+    }
+
+    $("mineList").addEventListener("click", (e) => {
+        const id = e.target.dataset?.del;
+        if (id) remove(id);
+    });
+
+    renderMine();
+    }
+</script>

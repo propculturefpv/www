@@ -1,0 +1,47 @@
+---
+/**
+ * One number on the overview, with what it counts under it.
+ *
+ * The label goes below the figure rather than above it so a row of these reads
+ * as numbers first: the question an admin opens this page with is "is anything
+ * unusual", and that is answered by scanning the figures, not the captions.
+ */
+
+interface Props {
+    label: string;
+    value: number | string;
+    /** Small print under the label. A second number, or what the first means. */
+    note?: string;
+    href?: string;
+}
+
+const { label, value, note, href } = Astro.props;
+
+// A dynamic tag rather than two copies of the markup behind a ternary. The
+// tile is the same tile either way; only whether it is clickable changes, and
+// duplicating it is how the linked one quietly stops matching the other.
+const Tag = href ? "a" : "div";
+---
+
+<Tag
+    href={href}
+    class:list={[
+        "block border border-ink-200 bg-white px-4 py-4 dark:border-ink-800 dark:bg-ink-900",
+        href &&
+            "transition hover:border-rust-400 dark:hover:border-rust-500",
+    ]}
+>
+    <span class="block font-display text-3xl font-bold text-ink-900 dark:text-ink-100">
+        {value}
+    </span>
+    <span class="mt-1 block text-sm font-semibold text-ink-700 dark:text-ink-300">
+        {label}
+    </span>
+    {
+        note && (
+            <span class="mt-0.5 block text-xs text-ink-500 dark:text-ink-400">
+                {note}
+            </span>
+        )
+    }
+</Tag>

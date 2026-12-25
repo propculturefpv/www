@@ -1,0 +1,75 @@
+---
+import Layout from "../../components/Layout.astro";
+import { learnArticles } from "../../data/learn";
+import QuadExplorer from "../../components/learn/QuadExplorer.astro";
+
+/**
+ * The How It Works index.
+ *
+ * Two ways in. The clickable quad (`QuadExplorer`, content in
+ * `src/data/quad.ts`) lets somebody start from the part they're curious about;
+ * the list underneath is the series in reading order (`part`), because each
+ * article picks up where the last stopped. Deliberately no "coming soon"
+ * list: see the note at the top of `src/data/learn.ts`.
+ */
+const description =
+    "How FPV gear actually works, explained by a Denver crew with figures you can drive: protocols, radios, video links and the rest of what's inside a quad.";
+
+const articles = [...learnArticles].sort((a, b) => a.part - b.part);
+
+---
+
+<Layout title="How It Works" description={description} image="/poster.jpg">
+    <section class="bg-ink-900 text-white">
+        <div class="max-w-4xl mx-auto px-6 py-20">
+            <p class="kicker text-rust-400">Learn</p>
+            <h1 class="mt-2 text-4xl md:text-5xl xl:text-6xl font-bold leading-tight">
+                How It Works
+            </h1>
+            <p class="mt-6 text-lg text-ink-300">
+                How the gear we fly works, explained from the physics up, the
+                way we would at the bench. The series reads in order, and each
+                article includes figures you can adjust, because seeing a
+                mechanism respond is often clearer than reading a description
+                of it.
+            </p>
+        </div>
+    </section>
+
+    <section class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-16 md:py-20">
+        <div class="max-w-6xl mx-auto px-6">
+            <QuadExplorer />
+        </div>
+    </section>
+
+    <section class="bg-white dark:bg-ink-900 py-20">
+        <div class="max-w-4xl mx-auto px-6">
+            <h2 class="text-3xl md:text-4xl font-bold text-ink-900 dark:text-ink-100">Read In Order</h2>
+            <p class="mt-3 text-lg text-ink-700 dark:text-ink-300">
+                Each part picks up where the one before it stops, starting at
+                the battery and working toward your thumbs.
+            </p>
+            <ul class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
+                {
+                    articles.map((a) => (
+                        <li>
+                            <a
+                                href={`/learn/${a.slug}`}
+                                class="group block h-full rounded-2xl bg-ink-50 dark:bg-ink-950 ring-1 ring-ink-200 dark:ring-ink-800 p-6 hover:ring-rust-500 transition"
+                            >
+                                <p class="text-sm text-ink-500 dark:text-ink-400">
+                                    Part {a.part}
+                                </p>
+                                <h3 class="mt-2 text-2xl font-bold text-ink-900 dark:text-ink-100 group-hover:text-rust-600 dark:group-hover:text-rust-400">
+                                    {a.title}
+                                </h3>
+                                <p class="mt-2 text-ink-700 dark:text-ink-300">{a.summary}</p>
+                                <p class="mt-4 font-semibold text-rust-600 dark:text-rust-400">Read it →</p>
+                            </a>
+                        </li>
+                    ))
+                }
+            </ul>
+        </div>
+    </section>
+</Layout>

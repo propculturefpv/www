@@ -1,0 +1,1188 @@
+---
+import {
+    EARLIEST_YEAR,
+    MAX_AIRCRAFT,
+    MAX_AIRCRAFT_KIND,
+    MAX_AIRCRAFT_NAME,
+    MAX_AIRCRAFT_NOTES,
+    MAX_AIRCRAFT_PART,
+    MAX_AIRCRAFT_VIDEO,
+    MAX_BIO,
+    MAX_HOME_FIELD,
+    MAX_LINK_LABEL,
+    MAX_LINKS,
+    MAX_PILOT_NAME,
+    MAX_RADIO,
+    MAX_SLUG,
+    MAX_URL,
+    MAX_VIDEO_SYSTEM,
+    MAX_VIDEOS,
+    MIN_SLUG,
+    PHOTO_MAX_BYTES,
+} from "../lib/pilots/config";
+import { AIRCRAFT_PARTS, AIRCRAFT_PART_LABELS } from "../lib/pilots/profile";
+import { photoUrl } from "../lib/pilots/photo";
+import { deriveSlug, profileHref } from "../lib/pilots/slug";
+import type { PilotProfile } from "../lib/pilots/store";
+
+/**
+ * The pilot profile form, in one place, used by two pages.
+ *
+ * `/pilots/edit` is a member editing their own, and `/admin/pilots/<id>` is an
+ * admin editing somebody else's. Those are different permissions and different
+ * copy, and they are deliberately NOT different forms: the limits, the
+ * markdown hint, the photo handling and the shape of the body that gets sent
+ * all have exactly one implementation, so a field added here appears in both
+ * and a rule changed in `config.ts` reaches both.
+ *
+ * What the component does not decide is where it writes. That arrives as
+ * `endpoint` and `photoEndpoint`, set by the page, and the two routes behind
+ * them have their own very different checks: `/api/pilots/me` takes the member
+ * from the session and carries no id at all, while `/api/pilots/<id>` checks
+ * the ADMIN_MEMBER_IDS allowlist. This file is a form. It is not a gate, it
+ * never was one, and nothing here should start behaving like one.
+ */
+interface Props {
+    /** What they have saved, or null when they have never saved anything. */
+    profile: PilotProfile | null;
+    /** Whose profile this is. */
+    memberId: string;
+    /** Their Discord handle, used as the placeholder for the name. */
+    handle: string;
+    /** Where a save and a delete go. */
+    endpoint: string;
+    /** Where a photo goes. */
+    photoEndpoint: string;
+    /** Where to send the browser after a delete. */
+    afterDelete: string;
+    /** True when the person filling this in is the pilot. Changes the copy. */
+    owner: boolean;
+}
+
+const { profile, memberId, handle, endpoint, photoEndpoint, afterDelete, owner } =
+    Astro.props;
+
+const thisYear = new Date().getUTCFullYear();
+
+// One empty row to type into when there is nothing yet, so each list is a
+// thing you fill in rather than a button you have to find first.
+/**
+ * The example for each part field.
+ *
+ * The labels come from `AIRCRAFT_PART_LABELS` so that this form and the
+ * profile page call every field the same thing. Only the placeholders live
+ * here, because they are a property of a form and of nothing else.
+ *
+ * They are real parts on purpose. A field labelled "FC or AIO" does not tell
+ * somebody whether it wants the word "AIO" or a product name, and showing one
+ * answers that faster than any hint text under it.
+ */
+const PART_PLACEHOLDERS: Record<(typeof AIRCRAFT_PARTS)[number], string> = {
+    frame: "iFlight Nazgul Evoque F5 V2",
+    motors: "T-Motor F60 Pro IV 1950KV",
+    stack: "SpeedyBee F405 V4",
+    esc: "SpeedyBee 55A 4 in 1, or blank for an AIO",
+    props: "HQProp 5x4.3x3",
+    vtx: "HDZero Freestyle V2",
+    camera: "RunCam Nano 4",
+    receiver: "ELRS, HappyModel EP1",
+    battery: "6S 1300 mAh",
+    weight: "248 g AUW with a 1300",
+};
+
+const PART_FIELDS = AIRCRAFT_PARTS.map((field) => ({
+    field,
+    label: AIRCRAFT_PART_LABELS[field],
+    placeholder: PART_PLACEHOLDERS[field],
+}));
+
+// The blank row the form shows a member who has written nothing yet. Built
+// rather than typed so that every part field is present and empty, which is
+// what the inputs below read; a missing key here renders `undefined` into a
+// value attribute.
+const emptyAircraft = {
+    id: "",
+    position: 0,
+    name: "",
+    kind: "",
+    videoSystem: "",
+    notes: "",
+    ...Object.fromEntries(AIRCRAFT_PARTS.map((part) => [part, ""])),
+} as PilotProfile["aircraft"][number];
+
+const aircraftRows =
+    profile && profile.aircraft.length > 0 ? profile.aircraft : [emptyAircraft];
+const blankLink = { id: "", position: 0, label: "", url: "" };
+const linkRows = profile && profile.links.length > 0 ? profile.links : [blankLink];
+const videoRows = profile && profile.videos.length > 0 ? profile.videos : [blankLink];
+
+// What the address field shows as a placeholder: the address this profile
+// would be given if it is left alone. Worked out with the same function the
+// server uses, so the hint is not a guess about what the server will do.
+//
+// Only shown when there is no address yet. An existing one must appear in the
+// field itself, because the field is where somebody finds out what the page is
+// called, and a placeholder suggesting something else reads as an offer.
+const slugGuess = profile?.slug ? "" : deriveSlug(profile?.pilotName ?? "", handle);
+
+const pageHref = profileHref(profile?.slug ?? "", memberId);
+
+const currentPhoto = profile && profile.photoAt ? photoUrl(memberId, profile.photoAt) : "";
+const photoMb = Math.round((PHOTO_MAX_BYTES / (1024 * 1024)) * 10) / 10;
+
+const field =
+    "mt-2 w-full rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 px-3 py-2 outline-none focus:border-rust-500 dark:focus:border-rust-400 disabled:opacity-50";
+const label = "block font-semibold text-ink-900 dark:text-ink-100";
+const hint = "mt-2 text-sm text-ink-500 dark:text-ink-400";
+---
+
+                    <form
+                        id="profile-form"
+                        class="mt-6"
+                        data-endpoint={endpoint}
+                        data-photo={photoEndpoint}
+                        data-after-delete={afterDelete}
+                    >
+                        <p class="max-w-xl text-lg text-ink-600 dark:text-ink-300">
+                            {owner ? (
+                                <Fragment>
+                                    Everything here is optional and everything
+                                    here is yours to change or delete. Members
+                                    see it at{" "}
+                                    <a
+                                        id="public-link"
+                                        href={pageHref}
+                                        class="text-rust-600 dark:text-rust-400 hover:underline underline-offset-2"
+                                    >
+                                        your profile page
+                                    </a>
+                                    . Nobody outside the club can open it.
+                                </Fragment>
+                            ) : (
+                                <Fragment>
+                                    You are editing{" "}
+                                    <a
+                                        id="public-link"
+                                        href={pageHref}
+                                        class="text-rust-600 dark:text-rust-400 hover:underline underline-offset-2"
+                                    >
+                                        {handle || "this pilot"}'s page
+                                    </a>
+                                    . These are their words, not yours, and
+                                    they can change anything you save here the
+                                    next time they open the form.
+                                </Fragment>
+                            )}
+                        </p>
+
+                        <section class="mt-10">
+                            <h2 class="text-2xl font-bold text-ink-900 dark:text-ink-100">
+                                You
+                            </h2>
+
+                            <div class="mt-6">
+                                <label for="pilot-name" class={label}>
+                                    What to call you
+                                </label>
+                                <input
+                                    id="pilot-name"
+                                    name="pilotName"
+                                    type="text"
+                                    maxlength={MAX_PILOT_NAME}
+                                    value={profile?.pilotName ?? ""}
+                                    placeholder={handle}
+                                    class={field}
+                                />
+                                <p class={hint}>
+                                    Your callsign, your name, whatever people
+                                    shout across the field. Leave it empty and
+                                    the Discord handle is used.
+                                </p>
+                            </div>
+
+                            <div class="mt-6">
+                                <span class={label}>Your photo</span>
+                                <div class="mt-3 flex items-center gap-4">
+                                    <img
+                                        id="photo-preview"
+                                        src={currentPhoto || undefined}
+                                        alt=""
+                                        width="80"
+                                        height="80"
+                                        class:list={[
+                                            "h-20 w-20 shrink-0 rounded-full object-cover bg-ink-100 dark:bg-ink-800",
+                                            currentPhoto ? "" : "hidden",
+                                        ]}
+                                    />
+                                    <span
+                                        id="photo-empty"
+                                        aria-hidden="true"
+                                        class:list={[
+                                            "flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-ink-100 dark:bg-ink-800 text-sm text-ink-500 dark:text-ink-400",
+                                            currentPhoto ? "hidden" : "",
+                                        ]}
+                                    >
+                                        None
+                                    </span>
+                                    <div class="min-w-0">
+                                        <label
+                                            for="photo-file"
+                                            class="inline-block rounded border border-ink-300 dark:border-ink-600 px-4 py-2 font-semibold text-ink-900 dark:text-ink-100 hover:border-rust-500 dark:hover:border-rust-400 transition cursor-pointer"
+                                        >
+                                            Choose a photo
+                                        </label>
+                                        <input
+                                            id="photo-file"
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp"
+                                            class="sr-only"
+                                        />
+                                        <button
+                                            id="photo-remove"
+                                            type="button"
+                                            class:list={[
+                                                "ml-3 text-sm font-semibold text-danger-600 dark:text-danger-400 hover:underline underline-offset-2 cursor-pointer",
+                                                currentPhoto ? "" : "hidden",
+                                            ]}
+                                        >
+                                            Remove
+                                        </button>
+                                        <p id="photo-note" class={hint}>
+                                            JPEG, PNG or WebP, up to {photoMb} MB.
+                                            It is shrunk in your browser before
+                                            it is sent, so a photo straight off
+                                            a phone is fine. Leave it empty and
+                                            your Discord avatar is used.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mt-6">
+                                <label for="slug" class={label}>
+                                    Your page's address
+                                </label>
+                                <div class="mt-2 flex items-center gap-1">
+                                    <span class="text-ink-500 dark:text-ink-400 shrink-0">
+                                        /pilots/
+                                    </span>
+                                    <input
+                                        id="slug"
+                                        name="slug"
+                                        type="text"
+                                        minlength={MIN_SLUG}
+                                        maxlength={MAX_SLUG}
+                                        value={profile?.slug ?? ""}
+                                        placeholder={slugGuess}
+                                        class={`${field} mt-0`}
+                                    />
+                                </div>
+                                <p class={hint}>
+                                    Lowercase letters, numbers and hyphens.
+                                    Leave it empty and one is made from your
+                                    name. Changing it changes where your page
+                                    is, so any link anybody already has will
+                                    stop working.
+                                </p>
+                            </div>
+
+                            <div class="mt-6">
+                                <label for="bio" class={label}>
+                                    About you
+                                </label>
+                                <textarea
+                                    id="bio"
+                                    name="bio"
+                                    rows="6"
+                                    maxlength={MAX_BIO}
+                                    placeholder="How you got into it, what you like flying, what you are working on."
+                                    class={field}>{profile?.bio ?? ""}</textarea
+                                >
+                                <p class={hint}>
+                                    Up to {MAX_BIO} characters. Blank lines make
+                                    paragraphs, <code>**two stars**</code> make
+                                    bold, <code>*one*</code> makes italics, a
+                                    line starting with <code>-</code> makes a
+                                    bullet, and
+                                    <code>[words](https://example.com)</code>
+                                    makes a link. Anything else is printed as
+                                    you typed it.
+                                </p>
+                            </div>
+
+                            <div class="mt-6 grid gap-6 sm:grid-cols-2">
+                                <div>
+                                    <label for="home-field" class={label}>
+                                        Where you usually fly
+                                    </label>
+                                    <input
+                                        id="home-field"
+                                        name="homeField"
+                                        type="text"
+                                        maxlength={MAX_HOME_FIELD}
+                                        value={profile?.homeField ?? ""}
+                                        placeholder="Easton Park"
+                                        class={field}
+                                    />
+                                </div>
+                                <div>
+                                    <label for="flying-since" class={label}>
+                                        Flying since
+                                    </label>
+                                    <input
+                                        id="flying-since"
+                                        name="flyingSince"
+                                        type="number"
+                                        inputmode="numeric"
+                                        min={EARLIEST_YEAR}
+                                        max={thisYear}
+                                        value={profile && profile.flyingSince
+                                            ? String(profile.flyingSince)
+                                            : ""}
+                                        placeholder="2019"
+                                        class={field}
+                                    />
+                                </div>
+                            </div>
+
+                            <div class="mt-6 grid gap-6 sm:grid-cols-2">
+                                <div>
+                                    <label for="radio" class={label}>
+                                        Radio
+                                    </label>
+                                    <input
+                                        id="radio"
+                                        name="radio"
+                                        type="text"
+                                        maxlength={MAX_RADIO}
+                                        value={profile?.radio ?? ""}
+                                        placeholder="Radiomaster Boxer"
+                                        class={field}
+                                    />
+                                </div>
+                                <div>
+                                    <label for="video-system" class={label}>
+                                        Goggles
+                                    </label>
+                                    <input
+                                        id="video-system"
+                                        name="videoSystem"
+                                        type="text"
+                                        maxlength={MAX_VIDEO_SYSTEM}
+                                        value={profile?.videoSystem ?? ""}
+                                        placeholder="HDZero Goggle 2"
+                                        class={field}
+                                    />
+                                </div>
+                            </div>
+
+                            <div class="mt-8">
+                                <h3 class="text-lg font-semibold text-ink-900 dark:text-ink-100">
+                                    Videos
+                                </h3>
+                                <p class="max-w-xl mt-2 text-ink-600 dark:text-ink-300">
+                                    Up to {MAX_VIDEOS}. A YouTube or Vimeo link
+                                    gets a player on your page, and nothing
+                                    loads from them until somebody clicks it.
+                                    Anything else becomes a link.
+                                </p>
+                                <ul id="videos" class="mt-4 space-y-3">
+                                    {videoRows.map((row, index) => (
+                                    <li
+                                        class="link-row rounded border border-ink-200 dark:border-ink-700 p-4"
+                                        data-index={index}
+                                    >
+                                        <div class="grid gap-4 sm:grid-cols-2">
+                                            <label class={label}>
+                                                What to call it
+                                                <input
+                                                    type="text"
+                                                    data-field="label"
+                                                    maxlength={MAX_LINK_LABEL}
+                                                    value={row.label}
+                                                    placeholder="Powderhorn, first pack"
+                                                    class={field}
+                                                />
+                                            </label>
+                                            <label class={label}>
+                                                Address
+                                                <input
+                                                    type="url"
+                                                    data-field="url"
+                                                    maxlength={MAX_URL}
+                                                    value={row.url}
+                                                    placeholder="https://youtube.com/watch?v=..."
+                                                    class={field}
+                                                />
+                                            </label>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            class="remove-row mt-3 text-sm font-semibold text-danger-600 dark:text-danger-400 hover:underline underline-offset-2 cursor-pointer"
+                                        >
+                                            Remove
+                                        </button>
+                                    </li>
+                                    ))}
+                                </ul>
+                                <button
+                                    id="add-videos"
+                                    type="button"
+                                    data-max={MAX_VIDEOS}
+                                    class="mt-3 rounded border border-ink-300 dark:border-ink-600 px-4 py-2 font-semibold text-ink-900 dark:text-ink-100 hover:border-rust-500 dark:hover:border-rust-400 transition cursor-pointer disabled:opacity-50"
+                                >
+                                    Add a video
+                                </button>
+                                <p
+                                    id="videos-full"
+                                    class="hidden mt-3 text-sm text-ink-500 dark:text-ink-400"
+                                >
+                                    That is {MAX_VIDEOS}, which is the limit.
+                                    Remove one to add another.
+                                </p>
+                            </div>
+
+                            <div class="mt-10">
+                                <h3 class="text-lg font-semibold text-ink-900 dark:text-ink-100">
+                                    Links
+                                </h3>
+                                <p class="max-w-xl mt-2 text-ink-600 dark:text-ink-300">
+                                    Up to {MAX_LINKS}. Your channel, your
+                                    Instagram, your own site, a build log.
+                                    Every address has to start with https.
+                                    That is the only check: your own site is as
+                                    welcome as anywhere else.
+                                </p>
+                                <ul id="links" class="mt-4 space-y-3">
+                                    {linkRows.map((row, index) => (
+                                    <li
+                                        class="link-row rounded border border-ink-200 dark:border-ink-700 p-4"
+                                        data-index={index}
+                                    >
+                                        <div class="grid gap-4 sm:grid-cols-2">
+                                            <label class={label}>
+                                                What to call it
+                                                <input
+                                                    type="text"
+                                                    data-field="label"
+                                                    maxlength={MAX_LINK_LABEL}
+                                                    value={row.label}
+                                                    placeholder="Instagram"
+                                                    class={field}
+                                                />
+                                            </label>
+                                            <label class={label}>
+                                                Address
+                                                <input
+                                                    type="url"
+                                                    data-field="url"
+                                                    maxlength={MAX_URL}
+                                                    value={row.url}
+                                                    placeholder="https://instagram.com/you"
+                                                    class={field}
+                                                />
+                                            </label>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            class="remove-row mt-3 text-sm font-semibold text-danger-600 dark:text-danger-400 hover:underline underline-offset-2 cursor-pointer"
+                                        >
+                                            Remove
+                                        </button>
+                                    </li>
+                                    ))}
+                                </ul>
+                                <button
+                                    id="add-links"
+                                    type="button"
+                                    data-max={MAX_LINKS}
+                                    class="mt-3 rounded border border-ink-300 dark:border-ink-600 px-4 py-2 font-semibold text-ink-900 dark:text-ink-100 hover:border-rust-500 dark:hover:border-rust-400 transition cursor-pointer disabled:opacity-50"
+                                >
+                                    Add a link
+                                </button>
+                                <p
+                                    id="links-full"
+                                    class="hidden mt-3 text-sm text-ink-500 dark:text-ink-400"
+                                >
+                                    That is {MAX_LINKS}, which is the limit.
+                                    Remove one to add another.
+                                </p>
+                            </div>
+                        </section>
+
+                        <section class="mt-12 border-t border-ink-200 dark:border-ink-700 pt-10">
+                            <h2 class="text-2xl font-bold text-ink-900 dark:text-ink-100">What You Fly</h2>
+                            <p class="max-w-xl mt-3 text-ink-600 dark:text-ink-300">
+                                Up to {MAX_AIRCRAFT} aircraft, in whatever order
+                                you want them read. The one you fly most first
+                                is a good default. A row with no name is
+                                ignored, so you can leave the empty one alone.
+                            </p>
+                            <p class="max-w-xl mt-3 text-ink-600 dark:text-ink-300">
+                                This is the short version for other people to
+                                read. It is separate from{" "}
+                                <a
+                                    href="/account#my-hangar"
+                                    class="text-rust-600 dark:text-rust-400 hover:underline underline-offset-2"
+                                >
+                                    your hangar</a
+                                >, which holds your actual configurations and
+                                stays private to you.
+                            </p>
+
+                            <ul id="aircraft" class="mt-8 space-y-4">
+                                {aircraftRows.map((craft, index) => (
+                                    <li
+                                        class="aircraft-row rounded border border-ink-200 dark:border-ink-700 p-4"
+                                        data-index={index}
+                                    >
+                                        <div class="grid gap-4 sm:grid-cols-2">
+                                            <div>
+                                                <label class={label}>
+                                                    Name
+                                                    <input
+                                                        type="text"
+                                                        data-field="name"
+                                                        maxlength={MAX_AIRCRAFT_NAME}
+                                                        value={craft.name}
+                                                        placeholder="Halo"
+                                                        class={field}
+                                                    />
+                                                </label>
+                                            </div>
+                                            <div>
+                                                <label class={label}>
+                                                    What it is
+                                                    <input
+                                                        type="text"
+                                                        data-field="kind"
+                                                        maxlength={MAX_AIRCRAFT_KIND}
+                                                        value={craft.kind}
+                                                        placeholder="5 inch freestyle"
+                                                        class={field}
+                                                    />
+                                                </label>
+                                            </div>
+                                            <div>
+                                                <label class={label}>
+                                                    Video
+                                                    <input
+                                                        type="text"
+                                                        data-field="videoSystem"
+                                                        maxlength={MAX_AIRCRAFT_VIDEO}
+                                                        value={craft.videoSystem}
+                                                        placeholder="HDZero"
+                                                        class={field}
+                                                    />
+                                                </label>
+                                            </div>
+                                            <div>
+                                                <label class={label}>
+                                                    A line about it
+                                                    <input
+                                                        type="text"
+                                                        data-field="notes"
+                                                        maxlength={MAX_AIRCRAFT_NOTES}
+                                                        value={craft.notes}
+                                                        placeholder="Beat up, still my favourite"
+                                                        class={field}
+                                                    />
+                                                </label>
+                                            </div>
+                                            {PART_FIELDS.map((part) => (
+                                                <div>
+                                                    <label class={label}>
+                                                        {part.label}
+                                                        <input
+                                                            type="text"
+                                                            data-field={part.field}
+                                                            maxlength={MAX_AIRCRAFT_PART}
+                                                            value={craft[part.field]}
+                                                            placeholder={part.placeholder}
+                                                            class={field}
+                                                        />
+                                                    </label>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <button
+                                            type="button"
+                                            class="remove-aircraft mt-4 text-sm font-semibold text-danger-600 dark:text-danger-400 hover:underline underline-offset-2 cursor-pointer"
+                                        >
+                                            Remove
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+
+                            <button
+                                id="add-aircraft"
+                                type="button"
+                                data-max={MAX_AIRCRAFT}
+                                class="mt-4 rounded border border-ink-300 dark:border-ink-600 px-4 py-2 font-semibold text-ink-900 dark:text-ink-100 hover:border-rust-500 dark:hover:border-rust-400 transition cursor-pointer disabled:opacity-50"
+                            >
+                                Add another aircraft
+                            </button>
+                            <p
+                                id="aircraft-full"
+                                class="hidden mt-3 text-sm text-ink-500 dark:text-ink-400"
+                            >
+                                That is {MAX_AIRCRAFT}, which is the limit.
+                            </p>
+                        </section>
+
+                        <section class="mt-12 border-t border-ink-200 dark:border-ink-700 pt-10">
+                            <h2 class="text-2xl font-bold text-ink-900 dark:text-ink-100">Who Sees It</h2>
+                            <div class="mt-6 space-y-3">
+                                <label class="flex gap-3 items-start">
+                                    <input
+                                        type="radio"
+                                        name="visibility"
+                                        value="listed"
+                                        checked={profile?.visibility !== "unlisted"}
+                                        class="mt-1"
+                                    />
+                                    <span class="text-ink-600 dark:text-ink-300">
+                                        <span class="font-semibold text-ink-900 dark:text-ink-100">
+                                            Listed.
+                                        </span>{" "}
+                                        You show up in the club directory at
+                                        /pilots, where other signed-in members
+                                        can find you.
+                                    </span>
+                                </label>
+                                <label class="flex gap-3 items-start">
+                                    <input
+                                        type="radio"
+                                        name="visibility"
+                                        value="unlisted"
+                                        checked={profile?.visibility === "unlisted"}
+                                        class="mt-1"
+                                    />
+                                    <span class="text-ink-600 dark:text-ink-300">
+                                        <span class="font-semibold text-ink-900 dark:text-ink-100">
+                                            Unlisted.
+                                        </span>{" "}
+                                        Your page still works for anyone in the
+                                        club who has the link, so your clips can
+                                        point at it, but you are not in the
+                                        directory.
+                                    </span>
+                                </label>
+                            </div>
+                        </section>
+
+                        <div class="mt-10 border-t border-ink-200 dark:border-ink-700 pt-8">
+                            <button
+                                id="save"
+                                type="submit"
+                                class="rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition cursor-pointer disabled:opacity-50"
+                            >
+                                Save profile
+                            </button>
+                            <span
+                                id="save-note"
+                                class="ml-3 text-sm text-ink-500 dark:text-ink-400"
+                            ></span>
+                            <p
+                                id="save-error"
+                                class="hidden mt-4 rounded border border-danger-300 dark:border-danger-900 bg-danger-50 dark:bg-danger-950 px-4 py-3 text-danger-700 dark:text-danger-300"
+                            >
+                            </p>
+                        </div>
+
+                        <div
+                            id="danger"
+                            class:list={[
+                                "mt-12 border-t border-ink-200 dark:border-ink-700 pt-10",
+                                !profile && "hidden",
+                            ]}
+                        >
+                            <h2 class="text-2xl font-bold text-ink-900 dark:text-ink-100">Delete It</h2>
+                            <p class="max-w-xl mt-3 text-ink-600 dark:text-ink-300">
+                                {owner
+                                    ? "Removes everything on this page, aircraft and all. Your account, your clips and your hangar are untouched."
+                                    : "Removes everything on this page, aircraft and all. Their account, their clips and their hangar are untouched, and they can write a new profile whenever they like."}
+                            </p>
+                            <button
+                                id="delete"
+                                type="button"
+                                class="mt-4 rounded border border-danger-300 dark:border-danger-900 px-4 py-2 font-semibold text-danger-700 dark:text-danger-300 hover:bg-danger-50 dark:hover:bg-danger-950 transition cursor-pointer disabled:opacity-50"
+                            >
+                                {owner ? "Delete my profile" : "Delete this profile"}
+                            </button>
+
+                            {/* The confirmation is a panel on the page rather
+                                than a browser dialog, the same way deleting a
+                                collection works on the account page. It can say
+                                what actually goes, and it cannot be dismissed by
+                                the muscle memory that clears an alert. */}
+                            <div id="delete-confirm" class="hidden mt-4">
+                                <p class="max-w-xl text-ink-600 dark:text-ink-300">
+                                    This removes your name, your bio and your
+                                    aircraft list. It cannot be undone, though
+                                    you can always write a new one.
+                                </p>
+                                <div class="mt-3 flex flex-wrap gap-3">
+                                    <button
+                                        id="delete-yes"
+                                        type="button"
+                                        class="rounded bg-danger-600 hover:bg-danger-700 text-white font-semibold px-4 py-2 transition cursor-pointer disabled:opacity-50"
+                                    >
+                                        Delete it
+                                    </button>
+                                    <button
+                                        id="delete-no"
+                                        type="button"
+                                        class="rounded border border-ink-300 dark:border-ink-600 px-4 py-2 font-semibold text-ink-900 dark:text-ink-100 transition cursor-pointer"
+                                    >
+                                        Keep it
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+
+<template id="aircraft-template">
+    <li class="aircraft-row rounded border border-ink-200 dark:border-ink-700 p-4">
+        <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+                <label class="block font-semibold text-ink-900 dark:text-ink-100">
+                    Name
+                    <input
+                        type="text"
+                        data-field="name"
+                        maxlength={MAX_AIRCRAFT_NAME}
+                        placeholder="Halo"
+                        class="mt-2 w-full rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 px-3 py-2 outline-none focus:border-rust-500 dark:focus:border-rust-400"
+                    />
+                </label>
+            </div>
+            <div>
+                <label class="block font-semibold text-ink-900 dark:text-ink-100">
+                    What it is
+                    <input
+                        type="text"
+                        data-field="kind"
+                        maxlength={MAX_AIRCRAFT_KIND}
+                        placeholder="5 inch freestyle"
+                        class="mt-2 w-full rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 px-3 py-2 outline-none focus:border-rust-500 dark:focus:border-rust-400"
+                    />
+                </label>
+            </div>
+            <div>
+                <label class="block font-semibold text-ink-900 dark:text-ink-100">
+                    Video
+                    <input
+                        type="text"
+                        data-field="videoSystem"
+                        maxlength={MAX_AIRCRAFT_VIDEO}
+                        placeholder="HDZero"
+                        class="mt-2 w-full rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 px-3 py-2 outline-none focus:border-rust-500 dark:focus:border-rust-400"
+                    />
+                </label>
+            </div>
+            <div>
+                <label class="block font-semibold text-ink-900 dark:text-ink-100">
+                    A line about it
+                    <input
+                        type="text"
+                        data-field="notes"
+                        maxlength={MAX_AIRCRAFT_NOTES}
+                        placeholder="Beat up, still my favourite"
+                        class="mt-2 w-full rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 px-3 py-2 outline-none focus:border-rust-500 dark:focus:border-rust-400"
+                    />
+                </label>
+            </div>
+            {PART_FIELDS.map((part) => (
+                <div>
+                    <label class="block font-semibold text-ink-900 dark:text-ink-100">
+                        {part.label}
+                        <input
+                            type="text"
+                            data-field={part.field}
+                            maxlength={MAX_AIRCRAFT_PART}
+                            placeholder={part.placeholder}
+                            class="mt-2 w-full rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 px-3 py-2 outline-none focus:border-rust-500 dark:focus:border-rust-400"
+                        />
+                    </label>
+                </div>
+            ))}
+        </div>
+        <button
+            type="button"
+            class="remove-aircraft mt-4 text-sm font-semibold text-danger-600 dark:text-danger-400 hover:underline underline-offset-2 cursor-pointer"
+        >
+            Remove
+        </button>
+    </li>
+</template>
+
+<template id="link-template">
+    <li class="link-row rounded border border-ink-200 dark:border-ink-700 p-4">
+        <div class="grid gap-4 sm:grid-cols-2">
+            <label class="block font-semibold text-ink-900 dark:text-ink-100">
+                What to call it
+                <input
+                    type="text"
+                    data-field="label"
+                    maxlength={MAX_LINK_LABEL}
+                    class="mt-2 w-full rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 px-3 py-2 outline-none focus:border-rust-500 dark:focus:border-rust-400"
+                />
+            </label>
+            <label class="block font-semibold text-ink-900 dark:text-ink-100">
+                Address
+                <input
+                    type="url"
+                    data-field="url"
+                    maxlength={MAX_URL}
+                    placeholder="https://"
+                    class="mt-2 w-full rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 px-3 py-2 outline-none focus:border-rust-500 dark:focus:border-rust-400"
+                />
+            </label>
+        </div>
+        <button
+            type="button"
+            class="remove-row mt-3 text-sm font-semibold text-danger-600 dark:text-danger-400 hover:underline underline-offset-2 cursor-pointer"
+        >
+            Remove
+        </button>
+    </li>
+</template>
+
+<script>
+    // The form is already filled in when this runs: the server rendered the
+    // current profile into it. Everything here is the editing on top of that,
+    // so a member on a bad connection can still read their own profile while
+    // this loads, and a member with no JS at all sees what they have rather
+    // than an empty form that would look like the site lost it.
+
+    const form = document.getElementById("profile-form") as HTMLFormElement | null;
+    if (form) {
+        // Where this form writes. The member's own copy posts to
+        // /api/pilots/me, which carries no id; the console's copy posts to
+        // /api/pilots/<id>, which checks the admin allowlist. The form is the
+        // same either way, and which one it is was decided on the server.
+        const endpoint = form.dataset.endpoint ?? "/api/pilots/me";
+        const photoEndpoint = form.dataset.photo ?? "/api/pilots/photo";
+        const afterDelete = form.dataset.afterDelete ?? "/pilots/edit";
+        const save = document.getElementById("save") as HTMLButtonElement;
+        const note = document.getElementById("save-note") as HTMLElement;
+        const error = document.getElementById("save-error") as HTMLElement;
+        const danger = document.getElementById("danger") as HTMLElement;
+        const deleteButton = document.getElementById("delete") as HTMLButtonElement;
+
+        const value = (id: string): string => {
+            const el = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
+            return el ? el.value : "";
+        };
+
+        /**
+         * One add-and-remove list.
+         *
+         * There are three of these now (aircraft, videos, links) and they
+         * behave identically, so they are one function rather than three
+         * copies that drift. Each list carries its own ceiling on the add
+         * button's `data-max`, written there by the server out of the same
+         * config module the `maxlength` attributes come from, so no limit is
+         * typed into this file.
+         */
+        function repeater(
+            name: string,
+            rowClass: string,
+            removeClass: string,
+            templateId = `${name}-template`,
+        ) {
+            const list = document.getElementById(name) as HTMLUListElement;
+            const template = document.getElementById(templateId) as HTMLTemplateElement;
+            const addButton = document.getElementById(`add-${name}`) as HTMLButtonElement;
+            const full = document.getElementById(`${name}-full`) as HTMLParagraphElement;
+            const max = Number(addButton.dataset.max ?? "0");
+
+            const rows = () => Array.from(list.querySelectorAll(`.${rowClass}`));
+
+            function addRow(focus = true) {
+                const fragment = template.content.cloneNode(true) as DocumentFragment;
+                list.append(fragment);
+                const added = list.lastElementChild as HTMLElement;
+                const first = added.querySelector("input") as HTMLInputElement | null;
+                if (first && focus) first.focus();
+            }
+
+            function refresh() {
+                const count = rows().length;
+                addButton.disabled = count >= max;
+                full.classList.toggle("hidden", count < max);
+                // Never leave the member with nothing to type into. Removing
+                // the last row puts an empty one back rather than leaving a
+                // heading with a button under it.
+                if (count === 0) addRow(false);
+            }
+
+            addButton.addEventListener("click", () => {
+                if (rows().length >= max) return;
+                addRow();
+                refresh();
+            });
+
+            list.addEventListener("click", (event) => {
+                const target = event.target as HTMLElement;
+                if (!target.closest(`.${removeClass}`)) return;
+                target.closest(`.${rowClass}`)?.remove();
+                refresh();
+            });
+
+            const read = (row: Element, field: string): string => {
+                const input = row.querySelector(`[data-field="${field}"]`) as HTMLInputElement | null;
+                return input ? input.value : "";
+            };
+
+            return {
+                refresh,
+                values: (fields: string[]) =>
+                    rows().map((row) =>
+                        Object.fromEntries(fields.map((field) => [field, read(row, field)])),
+                    ),
+                // Whatever the row happens to carry, keyed by `data-field`.
+                all: () =>
+                    rows().map((row) =>
+                        Object.fromEntries(
+                            Array.from(row.querySelectorAll<HTMLInputElement>("[data-field]")).map(
+                                (input) => [input.dataset.field, input.value],
+                            ),
+                        ),
+                    ),
+            };
+        }
+
+        const aircraft = repeater("aircraft", "aircraft-row", "remove-aircraft");
+        // The two link lists share a row shape and a template id convention,
+        // so they share everything but their element ids.
+        const videos = repeater("videos", "link-row", "remove-row", "link-template");
+        const links = repeater("links", "link-row", "remove-row", "link-template");
+
+        function show(message: string) {
+            error.textContent = message;
+            error.classList.remove("hidden");
+        }
+
+        function clearError() {
+            error.textContent = "";
+            error.classList.add("hidden");
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            clearError();
+            save.disabled = true;
+            note.textContent = "Saving...";
+
+            const visibility = form.querySelector(
+                'input[name="visibility"]:checked',
+            ) as HTMLInputElement | null;
+
+            try {
+                const res = await fetch(endpoint, {
+                    method: "PUT",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({
+                        pilotName: value("pilot-name"),
+                        bio: value("bio"),
+                        homeField: value("home-field"),
+                        flyingSince: value("flying-since"),
+                        radio: value("radio"),
+                        videoSystem: value("video-system"),
+                        slug: value("slug"),
+                        links: links.values(["label", "url"]),
+                        videos: videos.values(["label", "url"]),
+                        visibility: visibility ? visibility.value : "listed",
+                        // Every `[data-field]` in the row rather than a list
+                        // of names here. There are fourteen of them now, and a
+                        // field added to the markup and forgotten in this list
+                        // would save as empty while looking perfectly fine on
+                        // the way in.
+                        aircraft: aircraft.all(),
+                    }),
+                });
+
+                const body = (await res.json()) as {
+                    error?: string;
+                    profile?: { slug?: string };
+                };
+                if (!res.ok) {
+                    note.textContent = "";
+                    show(body.error ?? "That did not save. Try again in a moment.");
+                    return;
+                }
+
+                // The server mints an address when the field was left empty,
+                // and the member has to be able to see what it picked: it is
+                // the URL of their own page and the field is the only place it
+                // is written down.
+                const saved = body.profile?.slug ?? "";
+                const slugField = document.getElementById("slug") as HTMLInputElement | null;
+                if (slugField && saved) slugField.value = saved;
+
+                note.textContent = saved ? `Saved. Your page is /pilots/${saved}` : "Saved.";
+                // There is something to delete now, whether or not there was
+                // before.
+                danger.classList.remove("hidden");
+            } catch {
+                note.textContent = "";
+                show("That did not save. Check your connection and try again.");
+            } finally {
+                save.disabled = false;
+            }
+        });
+
+        const confirmPanel = document.getElementById("delete-confirm") as HTMLElement;
+        const confirmYes = document.getElementById("delete-yes") as HTMLButtonElement;
+        const confirmNo = document.getElementById("delete-no") as HTMLButtonElement;
+
+        deleteButton.addEventListener("click", () => {
+            confirmPanel.classList.remove("hidden");
+            confirmYes.focus();
+        });
+
+        confirmNo.addEventListener("click", () => {
+            confirmPanel.classList.add("hidden");
+            deleteButton.focus();
+        });
+
+        confirmYes.addEventListener("click", async () => {
+            clearError();
+            confirmYes.disabled = true;
+            deleteButton.disabled = true;
+
+            try {
+                const res = await fetch(endpoint, { method: "DELETE" });
+                if (!res.ok) {
+                    const body = (await res.json()) as { error?: string };
+                    show(body.error ?? "That did not delete. Try again in a moment.");
+                    return;
+                }
+                // Straight back to an empty form, which is what they now have.
+                window.location.href = afterDelete;
+            } catch {
+                show("That did not delete. Check your connection and try again.");
+            } finally {
+                confirmYes.disabled = false;
+                deleteButton.disabled = false;
+            }
+        });
+
+        /* ---------------------------------------------------------- photo */
+
+        const photoFile = document.getElementById("photo-file") as HTMLInputElement;
+        const photoPreview = document.getElementById("photo-preview") as HTMLImageElement;
+        const photoEmpty = document.getElementById("photo-empty") as HTMLElement;
+        const photoRemove = document.getElementById("photo-remove") as HTMLButtonElement;
+        const photoNote = document.getElementById("photo-note") as HTMLElement;
+        const photoNoteText = photoNote.textContent ?? "";
+
+        function showPhoto(src: string) {
+            photoPreview.src = src;
+            photoPreview.classList.remove("hidden");
+            photoEmpty.classList.add("hidden");
+            photoRemove.classList.remove("hidden");
+        }
+
+        function clearPhoto() {
+            photoPreview.removeAttribute("src");
+            photoPreview.classList.add("hidden");
+            photoEmpty.classList.remove("hidden");
+            photoRemove.classList.add("hidden");
+        }
+
+        /**
+         * Shrinks a photo before it is sent.
+         *
+         * Nothing on the server can resize: Sharp is build time only and there
+         * is no Images binding, so without this a photo straight off a phone
+         * either gets refused for being over the limit or gets stored at
+         * twelve megapixels and sent, in full, to every member who opens the
+         * directory. 800 pixels on the long edge is comfortably more than the
+         * largest size any page renders one at.
+         *
+         * A failure here is not fatal. If the canvas work throws, or comes out
+         * bigger than what it started with (which happens with an already
+         * small PNG), the original file is uploaded and the server's own limit
+         * decides. The browser is doing a favour, not enforcing a rule.
+         */
+        async function shrink(file: File): Promise<Blob> {
+            const MAX_EDGE = 800;
+            try {
+                const bitmap = await createImageBitmap(file);
+                const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+                if (scale === 1 && file.size <= 400 * 1024) return file;
+
+                const canvas = document.createElement("canvas");
+                canvas.width = Math.round(bitmap.width * scale);
+                canvas.height = Math.round(bitmap.height * scale);
+                const context = canvas.getContext("2d");
+                if (!context) return file;
+                context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+                bitmap.close();
+
+                const blob = await new Promise<Blob | null>((resolve) =>
+                    canvas.toBlob(resolve, "image/jpeg", 0.85),
+                );
+                if (!blob || blob.size >= file.size) return file;
+                return blob;
+            } catch {
+                return file;
+            }
+        }
+
+        photoFile.addEventListener("change", async () => {
+            const file = photoFile.files?.[0];
+            if (!file) return;
+
+            photoNote.textContent = "Sending...";
+            try {
+                const blob = await shrink(file);
+                const res = await fetch(photoEndpoint, {
+                    method: "POST",
+                    headers: { "content-type": blob.type || "application/octet-stream" },
+                    body: blob,
+                });
+                const body = (await res.json()) as { error?: string };
+                if (!res.ok) {
+                    photoNote.textContent = body.error ?? "That photo did not save.";
+                    return;
+                }
+                // The blob that was actually sent, so the preview is what the
+                // club will see rather than what was picked.
+                showPhoto(URL.createObjectURL(blob));
+                photoNote.textContent = "Photo saved.";
+            } catch {
+                photoNote.textContent = "That photo did not send. Check your connection.";
+            } finally {
+                // The same file picked twice in a row has to fire a change
+                // event the second time, which it will not unless the input
+                // is cleared.
+                photoFile.value = "";
+            }
+        });
+
+        photoRemove.addEventListener("click", async () => {
+            photoNote.textContent = "Removing...";
+            try {
+                const res = await fetch(photoEndpoint, { method: "DELETE" });
+                if (!res.ok) {
+                    photoNote.textContent = "That did not remove. Try again in a moment.";
+                    return;
+                }
+                clearPhoto();
+                photoNote.textContent = photoNoteText;
+            } catch {
+                photoNote.textContent = "That did not remove. Check your connection.";
+            }
+        });
+
+        aircraft.refresh();
+        videos.refresh();
+        links.refresh();
+    }
+</script>
+

@@ -1,0 +1,279 @@
+---
+/**
+ * The clickable quad at the top of /learn.
+ *
+ * A top-down 5 inch, drawn exploded: the battery is lifted off to the side so
+ * the stack underneath it can be tapped. Every part is a button; choosing one
+ * opens its panel with the components inside it, one sentence each, and links
+ * to the lessons that explain it. The content is `src/data/quad.ts`; this file
+ * only draws it.
+ *
+ * A lesson link that names an article `src/data/learn.ts` doesn't have throws
+ * here, at build time, so the quad can't link to a page that 404s.
+ *
+ * With no JavaScript every panel is rendered and readable in order, which is
+ * a complete page on its own. With it, one panel shows at a time and the
+ * drawing marks which part it belongs to. Nothing here animates.
+ */
+import { quadParts } from "../../data/quad";
+import { learnArticles } from "../../data/learn";
+
+const bySlug = new Map(learnArticles.map((a) => [a.slug, a]));
+for (const p of quadParts) {
+    for (const slug of p.lessons) {
+        if (!bySlug.has(slug)) throw new Error(`quad.ts: part "${p.id}" links to lesson "${slug}", which learn.ts doesn't have`);
+    }
+}
+
+// Geometry. Front of the quad is up.
+const C = { x: 360, y: 380 };
+const ARM = 190;
+const MOTORS = [
+    { x: C.x - ARM, y: C.y - ARM, cw: false },
+    { x: C.x + ARM, y: C.y - ARM, cw: true },
+    { x: C.x - ARM, y: C.y + ARM, cw: true },
+    { x: C.x + ARM, y: C.y + ARM, cw: false },
+];
+const PROP_R = 118;
+const blade = (mx: number, my: number, a: number) => {
+    const r = (a * Math.PI) / 180;
+    const ex = mx + Math.cos(r) * (PROP_R - 8);
+    const ey = my + Math.sin(r) * (PROP_R - 8);
+    const nx = -Math.sin(r) * 13;
+    const ny = Math.cos(r) * 13;
+    return `M${mx} ${my} Q${(mx + ex) / 2 + nx} ${(my + ey) / 2 + ny} ${ex} ${ey} Q${(mx + ex) / 2 - nx * 0.3} ${(my + ey) / 2 - ny * 0.3} ${mx} ${my}Z`;
+};
+const spinArrow = (mx: number, my: number, cw: boolean) => {
+    const r = PROP_R + 12;
+    const a0 = cw ? -150 : -30;
+    const a1 = cw ? -100 : -80;
+    const p = (a: number) => [mx + Math.cos((a * Math.PI) / 180) * r, my + Math.sin((a * Math.PI) / 180) * r];
+    const [x0, y0] = p(a0);
+    const [x1, y1] = p(a1);
+    return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 0 ${cw ? 1 : 0} ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+};
+const firstId = "fc";
+---
+
+<quad-explorer class="block">
+    <div class="grid grid-cols-1 lg:grid-cols-[1.15fr_1fr] gap-8 items-start">
+        <div class="rounded-2xl bg-ink-950 ring-1 ring-ink-800 p-4 md:p-6">
+            <p class="text-ink-300 text-sm md:text-base">Tap any part of the quad to open it up.</p>
+            <svg viewBox="0 0 900 760" class="mt-3 w-full h-auto select-none" role="group" aria-label="A top-down 5 inch quad. Each part is a button.">
+                <defs>
+                    <marker id="qe-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                        <path d="M0 0 L10 5 L0 10z" fill="var(--color-ink-500)" />
+                    </marker>
+                </defs>
+                <text x={C.x} y="28" text-anchor="middle" font-size="18" fill="var(--color-ink-400)">Front</text>
+
+                {/* Props first, so the arms and motors sit on top of them. */}
+                <g data-part="prop" class="qe-part" tabindex="0" role="button" aria-label="Props" aria-pressed="false">
+                    {
+                        MOTORS.map((m) => (
+                            <g>
+                                <circle cx={m.x} cy={m.y} r={PROP_R} class="qe-fill" fill="var(--color-ink-900)" opacity="0.55" />
+                                <circle cx={m.x} cy={m.y} r={PROP_R} fill="none" class="qe-stroke" stroke="var(--color-ink-700)" stroke-width="2" stroke-dasharray="4 7" />
+                                {[0, 120, 240].map((a) => <path d={blade(m.x, m.y, a + (m.cw ? 15 : -15))} class="qe-blade" fill="var(--color-ink-700)" />)}
+                                <path d={spinArrow(m.x, m.y, m.cw)} fill="none" stroke="var(--color-ink-500)" stroke-width="3" marker-end="url(#qe-arrow)" />
+                            </g>
+                        ))
+                    }
+                </g>
+
+                <g data-part="frame" class="qe-part" tabindex="0" role="button" aria-label="Frame" aria-pressed="false">
+                    {MOTORS.map((m) => <line x1={C.x} y1={C.y} x2={m.x} y2={m.y} class="qe-stroke" stroke="var(--color-ink-600)" stroke-width="30" stroke-linecap="round" />)}
+                    <rect x={C.x - 78} y={C.y - 170} width="156" height="340" rx="22" class="qe-fill" fill="var(--color-ink-800)" stroke="var(--color-ink-600)" stroke-width="3" />
+                </g>
+
+                <g data-part="motor" class="qe-part" tabindex="0" role="button" aria-label="Motors" aria-pressed="false">
+                    {
+                        MOTORS.map((m) => (
+                            <g>
+                                <circle cx={m.x} cy={m.y} r="34" class="qe-fill" fill="var(--color-ink-700)" stroke="var(--color-ink-400)" stroke-width="3" />
+                                <circle cx={m.x} cy={m.y} r="9" fill="var(--color-ink-950)" />
+                            </g>
+                        ))
+                    }
+                </g>
+
+                <g data-part="camera" class="qe-part" tabindex="0" role="button" aria-label="Camera" aria-pressed="false">
+                    <rect x={C.x - 34} y={C.y - 205} width="68" height="56" rx="10" class="qe-fill" fill="var(--color-ink-700)" stroke="var(--color-ink-400)" stroke-width="3" />
+                    <circle cx={C.x} cy={C.y - 177} r="16" fill="var(--color-ink-950)" stroke="var(--color-ink-500)" stroke-width="3" />
+                </g>
+
+                <g data-part="esc" class="qe-part" tabindex="0" role="button" aria-label="ESC" aria-pressed="false">
+                    <rect x={C.x - 62} y={C.y - 62} width="124" height="124" rx="10" class="qe-fill" fill="var(--color-ink-700)" stroke="var(--color-ink-400)" stroke-width="3" />
+                    {[-44, 44].flatMap((dx) => [-44, 44].map((dy) => <rect x={C.x + dx - 9} y={C.y + dy - 9} width="18" height="18" rx="2" fill="var(--color-ink-500)" />))}
+                </g>
+
+                <g data-part="fc" class="qe-part" tabindex="0" role="button" aria-label="Flight controller" aria-pressed="false">
+                    <rect x={C.x - 40} y={C.y - 40} width="80" height="80" rx="8" class="qe-fill" fill="var(--color-ink-600)" stroke="var(--color-bone)" stroke-width="3" />
+                    <rect x={C.x - 16} y={C.y - 16} width="32" height="32" rx="3" fill="var(--color-ink-900)" />
+                    <rect x={C.x + 18} y={C.y - 30} width="12" height="12" rx="2" fill="var(--color-rust-500)" />
+                </g>
+
+                <g data-part="vtx" class="qe-part" tabindex="0" role="button" aria-label="Video transmitter" aria-pressed="false">
+                    <rect x={C.x - 40} y={C.y + 88} width="80" height="54" rx="8" class="qe-fill" fill="var(--color-ink-700)" stroke="var(--color-ink-400)" stroke-width="3" />
+                    <line x1={C.x} y1={C.y + 142} x2={C.x} y2={C.y + 225} class="qe-stroke" stroke="var(--color-ink-400)" stroke-width="6" stroke-linecap="round" />
+                    <circle cx={C.x} cy={C.y + 236} r="16" class="qe-fill" fill="var(--color-ink-700)" stroke="var(--color-ink-400)" stroke-width="3" />
+                </g>
+
+                <g data-part="receiver" class="qe-part" tabindex="0" role="button" aria-label="Receiver" aria-pressed="false">
+                    <rect x={C.x + 30} y={C.y + 152} width="40" height="28" rx="5" class="qe-fill" fill="var(--color-ink-700)" stroke="var(--color-ink-400)" stroke-width="3" />
+                    <path d={`M${C.x + 50} ${C.y + 180} L${C.x + 34} ${C.y + 268} M${C.x + 50} ${C.y + 180} L${C.x + 68} ${C.y + 258}`} fill="none" class="qe-stroke" stroke="var(--color-ink-400)" stroke-width="4" stroke-linecap="round" />
+                </g>
+
+                <g data-part="battery" class="qe-part" tabindex="0" role="button" aria-label="Battery" aria-pressed="false">
+                    <rect x="660" y="330" width="210" height="100" rx="14" class="qe-fill" fill="var(--color-ink-700)" stroke="var(--color-ink-400)" stroke-width="3" />
+                    <rect x="660" y="352" width="210" height="14" fill="var(--color-ink-950)" opacity="0.6" />
+                    <text x="765" y="406" text-anchor="middle" font-size="20" font-weight="700" class="font-display" fill="var(--color-bone)">6S LiPo</text>
+                    <path d="M650 380 C 600 380, 560 380, 545 380" fill="none" stroke="var(--color-ink-500)" stroke-width="3" stroke-dasharray="6 6" marker-end="url(#qe-arrow)" />
+                    <text x="765" y="460" text-anchor="middle" font-size="16" fill="var(--color-ink-400)">Rides on top</text>
+                </g>
+            </svg>
+            {/* The same parts as named buttons: on a phone some of the
+                drawing's parts are small to tap, and a list is easier to
+                scan for anyone who knows the name and not the shape. */}
+            <div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Parts">
+                {
+                    quadParts.map((p) => (
+                        <button
+                            type="button"
+                            data-pick={p.id}
+                            aria-pressed="false"
+                            class="rounded-full px-3 py-1.5 text-sm font-semibold ring-1 ring-ink-700 text-ink-200 hover:bg-ink-800 aria-pressed:bg-rust-600 aria-pressed:text-white aria-pressed:ring-rust-600 aria-pressed:hover:bg-rust-600"
+                        >
+                            {p.name}
+                        </button>
+                    ))
+                }
+            </div>
+        </div>
+
+        <div aria-live="polite">
+            {
+                quadParts.map((p) => (
+                    <section data-panel={p.id} class="qe-panel mb-8 last:mb-0 scroll-mt-24" aria-labelledby={`qe-${p.id}`} data-default={p.id === firstId ? "" : undefined}>
+                        <h2 id={`qe-${p.id}`} class="text-2xl md:text-3xl font-bold text-ink-900 dark:text-ink-100">
+                            {p.name}
+                        </h2>
+                        <p class="mt-3 text-lg text-ink-700 dark:text-ink-300">{p.summary}</p>
+                        <dl class="mt-5 space-y-4">
+                            {p.components.map((c) => (
+                                <div class="rounded-xl bg-white dark:bg-ink-900 ring-1 ring-ink-200 dark:ring-ink-800 p-4">
+                                    <dt class="font-display font-semibold text-ink-900 dark:text-ink-100">{c.name}</dt>
+                                    <dd class="mt-1 text-ink-700 dark:text-ink-300">{c.what}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                        {p.lessons.length > 0 && (
+                            <ul class="mt-5 space-y-2">
+                                {p.lessons.map((slug) => {
+                                    const a = bySlug.get(slug)!;
+                                    return (
+                                        <li>
+                                            <a
+                                                href={`/learn/${a.slug}`}
+                                                class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4"
+                                            >
+                                                Part {a.part}: {a.title} →
+                                            </a>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
+                    </section>
+                ))
+            }
+        </div>
+    </div>
+</quad-explorer>
+
+<style>
+    .qe-part {
+        cursor: pointer;
+        outline: none;
+    }
+    .qe-part .qe-fill,
+    .qe-part .qe-stroke,
+    .qe-part .qe-blade {
+        transition:
+            fill 0.15s,
+            stroke 0.15s;
+    }
+    .qe-part:hover .qe-stroke,
+    .qe-part:focus-visible .qe-stroke {
+        stroke: var(--color-rust-400);
+    }
+    .qe-part:hover .qe-fill,
+    .qe-part:focus-visible .qe-fill {
+        stroke: var(--color-rust-400);
+    }
+    .qe-part:focus-visible .qe-fill {
+        stroke-width: 5;
+    }
+    .qe-part[aria-pressed="true"] .qe-fill {
+        fill: var(--color-rust-700);
+        stroke: var(--color-rust-300);
+    }
+    .qe-part[aria-pressed="true"] .qe-stroke {
+        stroke: var(--color-rust-400);
+    }
+    .qe-part[aria-pressed="true"] .qe-blade {
+        fill: var(--color-rust-500);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .qe-part .qe-fill,
+        .qe-part .qe-stroke,
+        .qe-part .qe-blade {
+            transition: none;
+        }
+    }
+</style>
+
+<script>
+    class QuadExplorerFigure extends HTMLElement {
+        connectedCallback() {
+            const parts = [...this.querySelectorAll<SVGGElement>("[data-part]")];
+            const picks = [...this.querySelectorAll<HTMLButtonElement>("[data-pick]")];
+            const panels = [...this.querySelectorAll<HTMLElement>("[data-panel]")];
+            const first = panels.find((p) => p.hasAttribute("data-default"))?.dataset.panel ?? panels[0]?.dataset.panel;
+
+            const select = (id: string, focusPanel = false) => {
+                parts.forEach((p) => p.setAttribute("aria-pressed", String(p.dataset.part === id)));
+                picks.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pick === id)));
+                panels.forEach((p) => {
+                    p.hidden = p.dataset.panel !== id;
+                    p.classList.remove("mb-8");
+                });
+                if (focusPanel) {
+                    const panel = panels.find((p) => p.dataset.panel === id);
+                    // On a phone the panel is below the drawing; bring it into view.
+                    if (panel && window.matchMedia("(max-width: 1023px)").matches) {
+                        panel.scrollIntoView({
+                            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+                            block: "start",
+                        });
+                    }
+                }
+            };
+
+            for (const p of parts) {
+                const id = p.dataset.part!;
+                p.addEventListener("click", () => select(id, true));
+                p.addEventListener("keydown", (e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        select(id, true);
+                    }
+                });
+            }
+            for (const b of picks) b.addEventListener("click", () => select(b.dataset.pick!, true));
+            if (first) select(first);
+        }
+    }
+
+    customElements.define("quad-explorer", QuadExplorerFigure);
+</script>

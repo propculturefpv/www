@@ -1,0 +1,325 @@
+---
+import Container from "./Container.astro";
+import ThemeToggle from "./ThemeToggle.astro";
+
+/**
+ * "New to FPV" is first because the nav is read left to right and somebody who
+ * has never flown is the visitor this site was underserving. Everything after
+ * it is for people who already know what they are looking for.
+ *
+ * "Tools" points at the index rather than at the band planner, which is what
+ * this entry used to be ("Frequencies", straight to /tools/frequencies). With
+ * one tool the deep link was the honest thing to do; with three, a nav entry
+ * naming one of them means the other two are reachable only by somebody who
+ * already knows the URL. The count is what matters here: six links plus the
+ * call to action plus the account link plus the theme toggle is already why
+ * the desktop nav waits until `lg`, so a tool gets added to the index page
+ * and never to this list.
+ */
+const nav = [
+    { href: "/new-to-fpv", title: "New to FPV" },
+    { href: "/events", title: "Events" },
+    { href: "/builds", title: "Builds" },
+    { href: "/glossary", title: "Glossary" },
+    { href: "/tools/", title: "Tools" },
+    { href: "/about", title: "About" },
+];
+---
+
+{/* The blur is on the layer inside, not on this element, and that is
+load-bearing rather than tidy. `backdrop-filter` makes an element a
+containing block for its fixed-position descendants, so while `backdrop-blur`
+sat here the menu panel below resolved its `fixed inset-0` against this bar
+instead of against the viewport: it measured 390x64 and sat behind the nav,
+which is why a full screen menu never covered anything. `sticky` alone does
+not do that, and neither does a border, so both stay. */}
+<nav
+    class="sticky top-0 z-50 w-full text-ink-950 border-b border-rust-500/25 dark:text-ink-100 dark:border-rust-500/30"
+    x-data="{
+      open: false,
+      /* On <html> as well as <body>, because iOS Safari ignores
+         `overflow: hidden` on the body alone: the page behind the open menu
+         kept scrolling and rubber-banding under it, which is the one place a
+         scroll lock has to work. */
+      lockScroll() {
+          document.documentElement.classList.add('overflow-hidden');
+          document.body.classList.add('overflow-hidden');
+      },
+      unlockScroll() {
+          document.documentElement.classList.remove('overflow-hidden');
+          document.body.classList.remove('overflow-hidden');
+      },
+      toggleMenu(state) {
+          this.open = state;
+          state ? this.lockScroll() : this.unlockScroll();
+          this.moveFocus(state ? this.$refs.closer : this.$refs.opener);
+      },
+      /* Not `$nextTick`, which is what this used to be and why opening the
+         menu never actually moved focus into it. `x-show` hands the display
+         change to the transition, so it lands a frame or more later, and
+         focus() on an element that is still display:none does nothing at all
+         and reports no error: the keyboard quietly stayed on the page behind
+         the panel. So retry and stop the moment focus lands, rather than
+         guessing a delay off duration-200. A timer and not rAF, because rAF
+         does not fire in a page that is not being painted. The attempt
+         budget is what lets the close case give up quietly when the opener
+         is itself hidden, as it is above the lg breakpoint. */
+      moveFocus(el, tries = 20) {
+          if (!el) return;
+          setTimeout(() => {
+              el.focus();
+              if (document.activeElement !== el && tries > 0) {
+                  this.moveFocus(el, tries - 1);
+              }
+          }, 16);
+      },
+      /* The panel is `lg:hidden`, so widening past the breakpoint with it
+         open would hide it while `open` stayed true and the scroll lock
+         stayed on: a page nobody can scroll, with nothing on screen to
+         explain why. Rotating a tablet is enough to do it. */
+      closeAboveBreakpoint() {
+          if (this.open && window.matchMedia('(min-width: 64rem)').matches) {
+              this.toggleMenu(false);
+          }
+      },
+      /* `aria-modal` promises tab stays inside, and nothing was
+         keeping it: focus walked straight out into the page the panel
+         covers, landing on links nobody can see. */
+      trapFocus(event) {
+          /* The account link ships `hidden` and is unhidden by the script at
+             the bottom of this file, and a display:none element cannot take
+             focus, so it is excluded until it is real. */
+          const stops = this.$refs.panel.querySelectorAll('a[href]:not(.hidden), button');
+          if (!stops.length) return;
+          const first = stops[0];
+          const last = stops[stops.length - 1];
+          if (event.shiftKey && document.activeElement === first) {
+              event.preventDefault();
+              last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+              event.preventDefault();
+              first.focus();
+          }
+      }
+    }"
+    @keydown.escape.window="open && toggleMenu(false)"
+    @resize.window="closeAboveBreakpoint()"
+    @astro:before-swap.window="unlockScroll()"
+>
+    {/* `inset-0` spans the padding box, so this covers exactly the area the
+    nav background used to and leaves the 1px border above untouched. */}
+    <div
+        aria-hidden="true"
+        class="absolute inset-0 bg-ink-50/95 backdrop-blur dark:bg-ink-950/95"
+    >
+    </div>
+    {/* `relative` so the bar paints above that layer: both are positioned at
+    `z-index: auto`, so document order is what decides. */}
+    <Container
+        classes={[
+            "relative",
+            "flex",
+            "py-2",
+            "px-4",
+            "justify-between",
+            "items-center",
+        ]}
+    >
+        <div>
+            <span class="flex items-center">
+                <img
+                    src="/logo.svg"
+                    width="96"
+                    height="96"
+                    alt="Prop Culture Flight Club logo"
+                    class="mr-3 h-12 w-12 rounded-full ring-1 ring-rust-500/40"
+                />
+                {/* Stacked, the way the badge itself is stacked. One long
+                line of caps crowded the six nav links out at `lg`. */}
+                <a
+                    class="font-display font-bold uppercase leading-none tracking-[0.14em]"
+                    href="/"
+                >
+                    <span class="block text-sm">Prop Culture</span>
+                    <span class="block text-sm text-rust-600 dark:text-rust-400"
+                        >Flight Club</span
+                    >
+                </a>
+            </span>
+        </div>
+        <div class="flex items-center gap-4 text-xl lg:hidden">
+            <ThemeToggle />
+            <button
+                aria-label="Open menu"
+                aria-controls="mobile-menu"
+                :aria-expanded="open"
+                x-ref="opener"
+                class="inline-block hover:text-rust-600 dark:hover:text-rust-400 transition cursor-pointer"
+                @click="toggleMenu(true)"
+            >
+                <svg
+                    width="28"
+                    height="28"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    xmlns="http://www.w3.org/2000/svg"
+                    aria-hidden="true"
+                >
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <line x1="3" y1="12" x2="21" y2="12"></line>
+                    <line x1="3" y1="18" x2="21" y2="18"></line>
+                </svg>
+            </button>
+        </div>
+        <div class="hidden lg:flex items-center gap-5">
+            {
+                nav.map((e) => (
+                    <a
+                        href={e.href}
+                        class="font-display uppercase text-sm font-semibold tracking-[0.1em] hover:text-rust-600 dark:hover:text-rust-400 transition"
+                    >
+                        {e.title}
+                    </a>
+                ))
+            }
+            {/* Filled in by the script below rather than server rendered.
+            Most of this site is prerendered at build time, and rendering who
+            is signed in would make every page on it dynamic to put one word
+            in the header. */}
+            <a
+                data-account
+                href="/account"
+                class="hidden font-display uppercase text-sm font-semibold tracking-[0.1em] text-rust-600 dark:text-rust-400 hover:underline underline-offset-4 transition"
+            ></a>
+            {/* On every page, which is the point of putting it here rather
+            than at the bottom of each one. Somebody who decides they want in
+            while reading the glossary should not have to go looking. */}
+            <a
+                href="/join"
+                class="inline-flex items-center justify-center rounded-full bg-rust-500 px-5 py-2 font-display text-sm font-semibold uppercase tracking-[0.1em] text-white transition hover:bg-rust-600"
+            >
+                Come fly with us
+            </a>
+            <ThemeToggle />
+        </div>
+    </Container>
+    {/* The panel scrolls; it does not centre and clip.
+
+    Eight stacked items, seven of them `text-4xl`, come to about 560px, and a
+    phone held sideways gives the panel around 390px before the browser's own
+    chrome takes its cut. A
+    centred flex column that overflows loses height off BOTH ends, and the top
+    half of that overflow is unreachable even with a scrollbar, so the old
+    `justify-center overflow-hidden` put "New to FPV" 85px above the viewport
+    and "Come fly with us" 85px below it with no way to reach either. In
+    landscape the menu silently dropped its first link and its only call to
+    action; an iPhone SE in portrait clipped both once Safari's chrome was
+    accounted for.
+
+    So the outer element is the scroll container and the inner one carries the
+    centring with `min-h-full`: short enough to fit and it still centres, too
+    tall to fit and it grows from the top where scrolling can reach it.
+    `overscroll-contain` keeps a flick at the end of the list from scrolling
+    the page underneath. */}
+    <div
+        id="mobile-menu"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Site navigation"
+        x-ref="panel"
+        x-show="open"
+        x-transition:enter="transition ease-out duration-200"
+        x-transition:enter-start="opacity-0 scale-95"
+        x-transition:enter-end="opacity-100 scale-100"
+        x-transition:leave="transition ease-in duration-200"
+        x-transition:leave-start="opacity-100 scale-100"
+        x-transition:leave-end="opacity-0 scale-95"
+        @keydown.tab="trapFocus($event)"
+        class="fixed inset-0 z-50 lg:hidden overflow-y-auto overscroll-contain bg-ink-50 text-ink-950 dark:bg-ink-950 dark:text-ink-100 font-bold uppercase"
+        style="display: none;"
+    >
+        {/* `fixed` rather than `absolute` so it stays put while the list
+        scrolls under it rather than scrolling away. It sits 24px down and is
+        about 40px tall, so the inner `py-20` below is what keeps the first
+        link from sliding under it at the top of the scroll. */}
+        <button
+            aria-label="Close menu"
+            x-ref="closer"
+            @click="toggleMenu(false)"
+            class="fixed top-6 right-6 z-10 text-4xl hover:text-rust-600 dark:hover:text-rust-400 cursor-pointer"
+            >&times;</button
+        >
+        <div
+            class="flex min-h-full flex-col items-center justify-center gap-8 px-6 py-20"
+        >
+            {
+                nav.map((e) => (
+                    <a
+                        href={e.href}
+                        class="font-display text-4xl tracking-[0.06em] hover:text-rust-600 dark:hover:text-rust-400 transition duration-300"
+                    >
+                        {e.title}
+                    </a>
+                ))
+            }
+            <a
+                data-account
+                href="/account"
+                class="hidden font-display text-4xl tracking-[0.06em] text-rust-600 dark:text-rust-400 transition duration-300"
+            ></a>
+            <a
+                href="/join"
+                class="inline-flex items-center justify-center rounded-full bg-rust-500 px-6 py-3 font-display text-2xl tracking-[0.08em] text-white transition hover:bg-rust-600"
+            >
+                Come fly with us
+            </a>
+        </div>
+    </div>
+</nav>
+
+<script>
+    /**
+     * Fills in the account link once we know who is looking.
+     *
+     * Asked for on every page load, which sounds wasteful and is not: the
+     * answer is a few bytes, and the alternative is server rendering the header
+     * so that every prerendered page on the site becomes dynamic to decide one
+     * word. The link is hidden until answered, so a signed out reader never
+     * sees it flash.
+     *
+     * Cached for the tab so moving between pages does not ask again. Sign in
+     * and sign out both land on /account, which clears it.
+     */
+    const KEY = "pc.viewer";
+
+    async function viewer() {
+        if (location.pathname.startsWith("/account")) {
+            try { sessionStorage.removeItem(KEY); } catch {}
+        } else {
+            try {
+                const cached = sessionStorage.getItem(KEY);
+                if (cached) return JSON.parse(cached);
+            } catch {}
+        }
+        try {
+            const res = await fetch("/api/auth/me", { headers: { accept: "application/json" } });
+            const body = await res.json();
+            try { sessionStorage.setItem(KEY, JSON.stringify(body)); } catch {}
+            return body;
+        } catch {
+            return { signedIn: false };
+        }
+    }
+
+    const me = await viewer();
+    for (const el of document.querySelectorAll("[data-account]")) {
+        // Signed out still gets a link, because "how do I put a clip up" is the
+        // question the header should answer for someone who has not signed in.
+        el.textContent = me.signedIn ? "My profile" : "Sign in";
+        el.classList.remove("hidden");
+    }
+</script>

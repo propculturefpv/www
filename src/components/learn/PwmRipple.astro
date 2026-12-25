@@ -1,0 +1,83 @@
+---
+/**
+ * The third figure on /learn/esc: how hard it pulls.
+ *
+ * Top, the voltage the high side switch puts on the winding: the full pack or
+ * nothing, flipping at 24 kHz. Bottom, the current that results. The
+ * winding's inductance won't let current change quickly, so it ramps up while
+ * the switch is on and down while it's off, and settles around an average set
+ * by the duty cycle. That average is the torque.
+ *
+ * The trace is stepped through time by `rippleTrace` in `esc.mjs`, which
+ * `check:esc` holds to averaging out at the duty cycle. The winding numbers
+ * are typical of a 5 inch motor on 4S and the caption says so; it is not a
+ * measurement of any one motor.
+ *
+ * No animation here, only the slider, because the point is the shape.
+ */
+import Figure from "./Figure.astro";
+import { RIPPLE, ripplePaths } from "../../lib/learn/esc-draw.mjs";
+
+const startDuty = 0.45;
+const p = ripplePaths(startDuty);
+const fmtA = (a: number) => `${Math.round(a)} A`;
+---
+
+<Figure
+    label="PWM switching and the current it produces in the winding"
+    caption="Four switching periods, about 170 microseconds in all. The winding values are typical of a 5 inch motor on a full 4S pack, switching at 24 kHz, with the motor turning nearly as fast as that voltage can push it."
+>
+    <pwm-ripple class="block">
+        <div class="-mx-5 px-5 overflow-x-auto">
+            <svg viewBox={`0 0 ${RIPPLE.width} ${RIPPLE.height}`} class="w-full min-w-[560px] h-auto" role="img" aria-label="A square wave of voltage above a rippling line of current, each with its average marked.">
+                <text x="0" y={RIPPLE.vTop + RIPPLE.vH / 2 + 6} font-size="17" font-weight="700" class="font-display" fill="var(--color-rust-300)">Volts</text>
+                <text x="0" y={RIPPLE.iTop + RIPPLE.iH / 2 + 6} font-size="17" font-weight="700" class="font-display" fill="var(--color-signal-300)">Amps</text>
+                <line x1={RIPPLE.left} x2={RIPPLE.left + RIPPLE.plot} y1={RIPPLE.vTop + RIPPLE.vH} y2={RIPPLE.vTop + RIPPLE.vH} stroke="var(--color-ink-700)" />
+                <line x1={RIPPLE.left} x2={RIPPLE.left + RIPPLE.plot} y1={RIPPLE.iTop + RIPPLE.iH} y2={RIPPLE.iTop + RIPPLE.iH} stroke="var(--color-ink-700)" />
+                <text x={RIPPLE.left - 8} y={RIPPLE.vTop + 6} text-anchor="end" font-size="14" fill="var(--color-ink-500)">16.8</text>
+                <text x={RIPPLE.left - 8} y={RIPPLE.vTop + RIPPLE.vH + 5} text-anchor="end" font-size="14" fill="var(--color-ink-500)">0</text>
+                <text x={RIPPLE.left - 8} y={RIPPLE.iTop + 6} text-anchor="end" font-size="14" fill="var(--color-ink-500)">{RIPPLE.iMax}</text>
+                <text x={RIPPLE.left - 8} y={RIPPLE.iTop + RIPPLE.iH + 5} text-anchor="end" font-size="14" fill="var(--color-ink-500)">0</text>
+
+                <path data-el="volt" d={p.volt} fill="none" stroke="var(--color-rust-400)" stroke-width="3" stroke-linejoin="round" />
+                <line data-el="avgV" x1={RIPPLE.left} x2={RIPPLE.left + RIPPLE.plot} y1={p.avgVoltY} y2={p.avgVoltY} stroke="var(--color-bone)" stroke-width="2" stroke-dasharray="7 6" />
+                <path data-el="amp" d={p.amp} fill="none" stroke="var(--color-signal-300)" stroke-width="3" stroke-linejoin="round" />
+                <line data-el="avgI" x1={RIPPLE.left} x2={RIPPLE.left + RIPPLE.plot} y1={p.avgAmpY} y2={p.avgAmpY} stroke="var(--color-bone)" stroke-width="2" stroke-dasharray="7 6" />
+            </svg>
+        </div>
+
+        <label class="mt-5 block">
+            <span class="osd text-ink-400">Duty cycle</span>
+            <input data-el="duty" type="range" min="5" max="95" value={Math.round(startDuty * 100)} class="mt-2 block w-full accent-rust-500" />
+        </label>
+        <p class="mt-4 text-lg text-ink-200" data-el="story" aria-live="polite">
+            On for {Math.round(startDuty * 100)}% of every {p.periodMicros.toFixed(1)} µs. The winding sees that as {(startDuty * 16.8).toFixed(1)} V, and the current settles around {fmtA(p.average)}, rising and falling by about {fmtA(p.ripple)} every time the switch flips.
+        </p>
+    </pwm-ripple>
+</Figure>
+
+<script>
+    import { ripplePaths } from "../../lib/learn/esc-draw.mjs";
+
+    class PwmRippleFigure extends HTMLElement {
+        connectedCallback() {
+            const $ = (k: string) => this.querySelector(`[data-el="${k}"]`) as HTMLElement;
+            const duty = $("duty") as HTMLInputElement;
+            const render = () => {
+                const d = Number(duty.value) / 100;
+                const p = ripplePaths(d);
+                $("volt").setAttribute("d", p.volt);
+                $("amp").setAttribute("d", p.amp);
+                for (const [el, y] of [["avgV", p.avgVoltY], ["avgI", p.avgAmpY]] as const) {
+                    $(el).setAttribute("y1", String(y));
+                    $(el).setAttribute("y2", String(y));
+                }
+                $("story").textContent =
+                    `On for ${Math.round(d * 100)}% of every ${p.periodMicros.toFixed(1)} µs. The winding sees that as ${(d * 16.8).toFixed(1)} V, and the current settles around ${Math.round(p.average)} A, rising and falling by about ${Math.round(p.ripple)} A every time the switch flips.`;
+            };
+            duty.addEventListener("input", render);
+        }
+    }
+
+    customElements.define("pwm-ripple", PwmRippleFigure);
+</script>

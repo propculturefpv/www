@@ -1,0 +1,96 @@
+---
+import AdminShell from "../../../components/AdminShell.astro";
+import ProfileForm from "../../../components/ProfileForm.astro";
+import { adminRefusal, checkAdmin } from "../../../lib/admin/config";
+import { isClipId } from "../../../lib/clips/id";
+import { getProfile, type PilotProfile } from "../../../lib/pilots/store";
+
+export const prerender = false;
+
+/**
+ * One pilot's profile, filled in by an admin.
+ *
+ * This is the console's first write into another member's words, and the
+ * reasoning for allowing it at all is on `/api/pilots/<id>`, which is the
+ * route behind this page and the thing that actually checks the allowlist.
+ * Worth repeating here because this is where somebody will land first: a
+ * profile is still the member's own, they can change anything saved here the
+ * next time they open `/pilots/edit`, and last save wins with no merge and no
+ * lock.
+ *
+ * The form is the same component `/pilots/edit` renders, so there is no
+ * admin-only field, no way past a limit, and no second set of rules to keep in
+ * step. The only differences are the endpoints and the copy.
+ *
+ * The gate is checked here as well as in the middleware, like every other
+ * panel: the middleware is the gate, and the per-page check is what still
+ * holds when somebody edits the gate.
+ */
+const gate = await checkAdmin(Astro.request);
+if (gate.state !== "admin") return adminRefusal(gate, Astro.url.pathname);
+const admin = gate.env;
+
+const { id } = Astro.params;
+// Member ids are minted by `newClipId`, so they validate identically. An id
+// that is not the shape we mint never reaches the database. Note that this
+// page takes an id and never a slug: a slug is an address for a page the club
+// reads, and an admin arrives here from the roster, which has ids.
+const valid = isClipId(id);
+
+const member = valid
+    ? await admin.db
+          .prepare("SELECT id, handle FROM members WHERE id = ?")
+          .bind(id)
+          .first<{ id: string; handle: string | null }>()
+    : null;
+
+let profile: PilotProfile | null = null;
+if (member) profile = await getProfile(admin.db, member.id);
+
+if (!member) Astro.response.status = 404;
+
+const handle = member?.handle ?? "";
+const title = handle || "Pilot";
+---
+
+<AdminShell
+    active="pilots"
+    title={title}
+    blurb={member
+        ? "Their profile, as the club sees it. They can change it themselves at any time."
+        : "No member with that id."}
+>
+    <p class="mb-8">
+        <a
+            href="/admin/pilots"
+            class="text-sm font-semibold text-rust-600 dark:text-rust-400 hover:underline underline-offset-2"
+        >
+            Back to pilots
+        </a>
+    </p>
+
+    {
+        !member && (
+            <p class="text-ink-600 dark:text-ink-300">
+                There is no member with that id. They may have been removed from
+                the members table, or the id may be a typo.
+            </p>
+        )
+    }
+
+    {
+        member && (
+            <div class="max-w-2xl">
+                <ProfileForm
+                    profile={profile}
+                    memberId={member.id}
+                    handle={handle}
+                    endpoint={`/api/pilots/${member.id}`}
+                    photoEndpoint={`/api/pilots/${member.id}/photo`}
+                    afterDelete="/admin/pilots"
+                    owner={false}
+                />
+            </div>
+        )
+    }
+</AdminShell>

@@ -1,0 +1,254 @@
+---
+import "../../styles/global.css";
+import Layout from "../../components/Layout.astro";
+import { CANCELLED_LABEL, INVITE_LABEL, dateFmt, formatTimeRange } from "../../lib/events/format";
+import { eventAudience, loadEvents } from "../../lib/events/load";
+import { splitEvents } from "../../lib/events/store";
+// An event's description is markdown, in the inline part of the subset
+// `markdown.ts` defines, the same as the prose on the event's own page.
+import { renderInline } from "../../lib/markdown";
+
+// The calendar is a database table now (0009), so this page is rendered per
+// request rather than at build time. It used to be prerendered; an event added
+// from the console has to appear without a deploy, and that is the whole point
+// of the move.
+export const prerender = false;
+
+const description =
+    "Meetups, group builds, and flying sessions on the Prop Culture Flight Club calendar.";
+
+const now = Date.now();
+// Cancelled sessions stay in Upcoming, labelled (0012). Hiding one here would
+// be indistinguishable from an event that was never on the calendar, and the
+// person this page has to serve is the one checking whether Sunday is still
+// happening.
+/**
+ * This page has a reader, so it asks who (0013).
+ *
+ * A signed-out visitor sees the club calendar, which is every event there was
+ * before invite events existed. A signed-in member sees that plus the events
+ * they are a guest at, mixed into the same two lists in time order rather than
+ * held in a section of their own: a guest checking what is on this weekend is
+ * asking one question, and an invitation is not a different kind of plan. The
+ * badge is what says it is not public.
+ *
+ * An admin is a member here like anyone else. The console is where every event
+ * is visible, and this page staying honest about what a member sees is what
+ * makes it the place to check that.
+ */
+const { upcoming, past } = splitEvents(
+    await loadEvents(await eventAudience(Astro.request)),
+    now,
+);
+
+// Built from Astro.site rather than Astro.url. This page is server rendered
+// now, so Astro.url would at least be a real host, but it would be whatever
+// host the request arrived on: a preview deployment would hand out a
+// subscription link pointing at itself, which keeps working right up until
+// that deployment is deleted.
+/**
+ * Whether to say out loud that the feed does not carry everything.
+ *
+ * The subscribe button above is a link to `/events.ics`, which has no reader
+ * and therefore holds club events only (0013). A guest looking at an invitation
+ * two rows below the word "Subscribe" would reasonably assume subscribing
+ * covers it. It does not, and the way they would find out is the session not
+ * being in their calendar on the day.
+ *
+ * Only said when there is something it applies to: a note about invite events
+ * on a page with none on it is noise, and it would tell a signed-out visitor
+ * that invite events exist, which is not their business.
+ */
+const hasInvites = [...upcoming, ...past].some((e) => e.visibility === "invite");
+
+/**
+ * Never cached by anything in front of us.
+ *
+ * This page's content depends on who is signed in (0013), which makes it the
+ * first page on the site where a shared cache would be a leak rather than a
+ * stale render: one member's copy, holding an invitation and a street address,
+ * served to the next visitor. Nothing caches HTML here today (only `/_astro/*`
+ * gets a Cache-Control, injected at build), so this header changes nothing
+ * right now. It is here so that adding a Cloudflare cache rule for HTML later
+ * cannot quietly turn this page into that leak.
+ */
+Astro.response.headers.set("Cache-Control", "private, no-store");
+
+const icsUrl = new URL("/events.ics", Astro.site);
+const webcalUrl = `webcal://${icsUrl.host}${icsUrl.pathname}`;
+---
+
+<Layout title="Events" description={description}>
+    <section class="bg-ink-900 text-white">
+        <div class="max-w-4xl mx-auto px-6 py-20">
+            <p class="text-sm uppercase tracking-wider text-rust-400 font-semibold">
+                Schedule
+            </p>
+            <h1
+                class="mt-2 text-4xl md:text-5xl xl:text-6xl font-bold leading-tight"
+            >
+                Events
+            </h1>
+            <p class="mt-6 text-lg text-ink-300">
+                Meetups, group builds, and flying sessions on the calendar.
+            </p>
+            <div class="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2">
+                <a
+                    href={webcalUrl}
+                    class="inline-flex items-center rounded-full bg-rust-500 px-5 py-2.5 font-display text-sm font-semibold uppercase tracking-[0.08em] text-white hover:bg-rust-600 transition"
+                >
+                    Subscribe to the calendar
+                </a>
+                <a
+                    href="/events.ics"
+                    class="font-semibold text-rust-400 hover:text-rust-300"
+                >
+                    Download .ics →
+                </a>
+            </div>
+            {
+                hasInvites && (
+                    <p class="mt-4 max-w-2xl text-sm text-ink-400">
+                        The subscription covers club events. An event
+                        <span class="whitespace-nowrap"> {INVITE_LABEL.toLowerCase()}</span>{" "}
+                        is not in it, because a calendar app fetches that feed
+                        without signing in and there is no way to send you a
+                        different one. Open the event and use Add to calendar
+                        instead.
+                    </p>
+                )
+            }
+        </div>
+    </section>
+
+    <section class="bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100 py-20">
+        <div class="max-w-4xl mx-auto px-6">
+            <h2 class="text-2xl md:text-3xl font-bold">Upcoming</h2>
+
+            {
+                upcoming.length > 0 ? (
+                    <ul class="mt-8 space-y-6">
+                        {upcoming.map((event) => (
+                            <li class="rounded-2xl bg-white dark:bg-ink-900 p-6 shadow-sm">
+                                <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2">
+                                    <h3 class="text-xl font-semibold text-ink-900 dark:text-ink-100">
+                                        <a
+                                            href={`/events/${event.slug}`}
+                                            class="hover:text-rust-600 dark:hover:text-rust-400"
+                                        >
+                                            <span class={event.cancelled ? "line-through decoration-2" : ""}>
+                                                {event.title}
+                                            </span>
+                                        </a>
+                                        {event.cancelled && (
+                                            <span class="ml-2 align-middle rounded-full bg-danger-600 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-white">
+                                                {CANCELLED_LABEL}
+                                            </span>
+                                        )}
+                                        {/* Only a guest or an admin is reading
+                                            this row at all, so the badge is
+                                            not a gate, it is an explanation:
+                                            this one is not on the club
+                                            calendar and the link is not ours
+                                            to pass on. */}
+                                        {event.visibility === "invite" && (
+                                            <span class="ml-2 align-middle rounded-full border border-ink-300 dark:border-ink-600 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-ink-600 dark:text-ink-300">
+                                                {INVITE_LABEL}
+                                            </span>
+                                        )}
+                                    </h3>
+                                    <p class="text-sm uppercase tracking-wider text-rust-600 dark:text-rust-400 font-semibold">
+                                        {dateFmt.format(event.date)}
+                                    </p>
+                                </div>
+                                <p class="mt-1 text-sm text-ink-500 dark:text-ink-400">
+                                    {formatTimeRange(
+                                        event.date,
+                                        event.endDate,
+                                    )}{" "}
+                                    · {event.location}
+                                </p>
+                                <p
+                                    class="rendered-prose mt-4 text-ink-700 dark:text-ink-300"
+                                    set:html={renderInline(event.description)}
+                                />
+                                <div class="mt-4 flex flex-wrap gap-x-5 gap-y-2">
+                                    <a
+                                        href={`/events/${event.slug}`}
+                                        class="inline-flex items-center font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300"
+                                    >
+                                        Details & map →
+                                    </a>
+                                    {!event.cancelled && event.rsvpUrl && (
+                                        <a
+                                            href={event.rsvpUrl}
+                                            rel="noopener"
+                                            class="inline-flex items-center font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300"
+                                        >
+                                            RSVP →
+                                        </a>
+                                    )}
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <div class="mt-8 rounded-2xl bg-white dark:bg-ink-900 p-12 text-center">
+                        <p class="text-lg text-ink-700 dark:text-ink-300">
+                            Nothing on the calendar right now. Check back soon.
+                        </p>
+                    </div>
+                )
+            }
+        </div>
+    </section>
+
+    {
+        past.length > 0 && (
+            <section class="bg-white dark:bg-ink-900 py-20">
+                <div class="max-w-4xl mx-auto px-6">
+                    <h2 class="text-2xl md:text-3xl font-bold text-ink-900 dark:text-ink-100">
+                        Past
+                    </h2>
+                    <ul class="mt-8 space-y-4">
+                        {past.map((event) => (
+                            <li class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 border-b border-ink-200 dark:border-ink-700 pb-4">
+                                <div>
+                                    <p class="font-semibold text-ink-900 dark:text-ink-100">
+                                        <a
+                                            href={`/events/${event.slug}`}
+                                            class="hover:text-rust-600 dark:hover:text-rust-400"
+                                        >
+                                            {event.title}
+                                        </a>
+                                        {/* Still labelled down here. This
+                                            list is the club's record of what
+                                            it has actually run, and a session
+                                            that was called off did not
+                                            happen. */}
+                                        {event.cancelled && (
+                                            <span class="ml-2 text-xs font-semibold uppercase tracking-wide text-ink-500 dark:text-ink-400">
+                                                {CANCELLED_LABEL}
+                                            </span>
+                                        )}
+                                        {event.visibility === "invite" && (
+                                            <span class="ml-2 text-xs font-semibold uppercase tracking-wide text-ink-500 dark:text-ink-400">
+                                                {INVITE_LABEL}
+                                            </span>
+                                        )}
+                                    </p>
+                                    <p class="text-sm text-ink-500 dark:text-ink-400">
+                                        {event.location}
+                                    </p>
+                                </div>
+                                <p class="text-sm text-ink-500 dark:text-ink-400">
+                                    {dateFmt.format(event.date)}
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            </section>
+        )
+    }
+</Layout>

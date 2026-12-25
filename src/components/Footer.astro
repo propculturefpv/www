@@ -1,0 +1,421 @@
+---
+import Container from "./Container.astro";
+import { BANDS } from "../lib/frequencies/bands.mjs";
+import { SIGNAL_CHANNEL } from "../lib/signal/beacons";
+
+/**
+ * Two of the five Find The Signal beacons are down here, and the footer is
+ * where they belong: it is the one part of the site a reader meets on every
+ * page, and both of them are things somebody fiddles with while deciding
+ * whether to click Discord.
+ *
+ * The scan is the centrepiece of the whole feature. "5.8 GHz" has always been
+ * the last thing on the page, and now pressing it steps the raceband one
+ * channel at a time the way the button on a VTX does, printing a real
+ * frequency each time. Seven of the eight are empty. See
+ * `src/lib/signal/beacons.ts` for why the eighth is the one it is.
+ *
+ * The frequencies come out of `BANDS`, which is Betaflight's `vtxTableFrequency`
+ * copied from source, so the numbers a player reads are the numbers their own
+ * gear would land on. Typing eight of them in here by hand would have been
+ * fewer lines and would have put a second, driftable copy of a frequency table
+ * on the site.
+ */
+const raceband = BANDS.find((b) => b.letter === SIGNAL_CHANNEL.band);
+if (!raceband) {
+    throw new Error(
+        `footer: no band "${SIGNAL_CHANNEL.band}" in the band table, so the channel scan has nothing to step through`,
+    );
+}
+
+/** `[{ id: "R1", mhz: 5658 }, ...]`, handed to the script as JSON. */
+const scan = raceband.freqs.map((mhz: number, i: number) => ({
+    id: `${raceband.letter}${i + 1}`,
+    mhz,
+}));
+
+const signalId = `${SIGNAL_CHANNEL.band}${SIGNAL_CHANNEL.channel}`;
+if (!scan.some((c) => c.id === signalId && c.mhz === SIGNAL_CHANNEL.mhz)) {
+    throw new Error(
+        `footer: ${signalId} is not ${SIGNAL_CHANNEL.mhz} MHz in the band table, so the hidden channel does not exist`,
+    );
+}
+---
+
+<!-- Always dark. The border keeps it from merging into a dark section above it. -->
+<footer class="bg-ink-900 text-ink-300 dark:border-t dark:border-ink-800">
+    <Container classes={["py-16", "px-6"]}>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-12">
+            <div>
+                <div class="flex items-center gap-3">
+                    {/* The patch, and the first of the two beacons.
+
+                    A button rather than a click handler on the image, so a
+                    pointer gets the cursor and a tap gets no 300ms delay, and
+                    `aria-hidden` with `tabindex="-1"` so neither a screen
+                    reader nor the tab key is handed a control that does
+                    nothing it can perceive. The image was already decorative
+                    and already duplicated by the Home link below it, so
+                    nothing is lost by hiding the wrapper with it. The scan at
+                    the bottom of this file is the beacon a keyboard reaches. */}
+                    <button
+                        type="button"
+                        aria-hidden="true"
+                        tabindex="-1"
+                        data-signal-patch
+                        class="signal-patch relative h-14 w-14 shrink-0 cursor-pointer overflow-hidden rounded-full ring-1 ring-rust-500/40"
+                    >
+                        <img
+                            src="/logo.svg"
+                            alt=""
+                            aria-hidden="true"
+                            width="112"
+                            height="112"
+                            loading="lazy"
+                            class="h-14 w-14"
+                        />
+                        {/* The video loss. Painted over the patch rather than
+                        swapped for it, so the badge is never replaced by an
+                        image of something else. */}
+                        <span class="signal-static" aria-hidden="true"></span>
+                    </button>
+                    <h3
+                        class="font-display text-sm font-bold uppercase leading-none tracking-[0.14em] text-white"
+                    >
+                        <span class="block">Prop Culture</span>
+                        <span class="mt-1 block text-rust-400">Flight Club</span>
+                    </h3>
+                </div>
+                <p class="mt-5 text-sm leading-relaxed">
+                    A Colorado FPV crew. We build, fly, and repair together.
+                </p>
+
+                {/* The way in to Find The Signal, and the only one that does
+                not require already having found something.
+
+                The hunt shipped with an onboarding hole. The corner readout
+                appears after a first beacon, `/signal` has nothing pointing
+                at it, and the console banner is seen by about one visitor in
+                fifty, so the whole thing was reachable only by accident. A
+                game nobody can discover is a game nobody plays.
+
+                It says the name and the size and nothing else. "0/5" is what
+                does the enticing: it reads instantly as a thing with a
+                definite end that you have not started, which a line of
+                mysterious copy does not. The riddle rationing on the board
+                means this is safe to point at a stranger, since somebody
+                arriving at zero is shown exactly one hint rather than all
+                five.
+
+                Ships `hidden` and is revealed by `SignalHunt.astro` only
+                while the tally is empty, for two reasons. A player who has
+                found two beacons already has the corner readout saying so,
+                and two counters disagreeing in the same viewport is worse
+                than no counter at all. And rendering it visible and then
+                hiding it would flash "0/5" at somebody mid-hunt on every
+                page they load. */}
+                <a
+                    data-signal-chip
+                    href="/signal"
+                    class="osd mt-5 hidden w-fit items-center gap-2 rounded-full border border-rust-500/50 px-3 py-1.5 text-rust-400 transition hover:border-rust-400 hover:text-rust-300"
+                >
+                    <span
+                        aria-hidden="true"
+                        class="signal-pip inline-block h-1.5 w-1.5 rounded-full bg-rust-500"></span>
+                    Find the signal
+                    {/* `ink-400` and not `ink-500`, which was the first
+                    draft and measured 3.60:1 against this footer. The count
+                    is the part of the chip doing the enticing, so it is
+                    content rather than decoration and has to clear AA.
+                    `check:design` now carries the pair. */}
+                    <span class="text-ink-400">0/5</span>
+                </a>
+            </div>
+
+            <div>
+                <h4 class="kicker text-rust-400">
+                    Sitemap
+                </h4>
+                <ul class="mt-4 space-y-2 text-sm">
+                    <li>
+                        <a href="/" class="hover:text-white transition">Home</a>
+                    </li>
+                    <li>
+                        <a href="/new-to-fpv" class="hover:text-white transition"
+                            >New to FPV</a
+                        >
+                    </li>
+                    <li>
+                        <a href="/events" class="hover:text-white transition"
+                            >Events</a
+                        >
+                    </li>
+                    <li>
+                        <a href="/builds" class="hover:text-white transition"
+                            >Builds</a
+                        >
+                    </li>
+                    <li>
+                        <a href="/glossary" class="hover:text-white transition"
+                            >Glossary</a
+                        >
+                    </li>
+                    <li>
+                        <a href="/learn" class="hover:text-white transition"
+                            >How it works</a
+                        >
+                    </li>
+                    <li>
+                        <a href="/how-we-fly" class="hover:text-white transition"
+                            >How we fly</a
+                        >
+                    </li>
+                    <li>
+                        <a href="/about" class="hover:text-white transition"
+                            >About</a
+                        >
+                    </li>
+                    <li>
+                        <a href="/links" class="hover:text-white transition"
+                            >Links</a
+                        >
+                    </li>
+                    <li>
+                        <a href="/join" class="hover:text-white transition"
+                            >Come fly with us</a
+                        >
+                    </li>
+                    <li>
+                        <a href="/disclosure" class="hover:text-white transition"
+                            >Disclosures</a
+                        >
+                    </li>
+                </ul>
+            </div>
+
+            <div>
+                <h4 class="kicker text-rust-400">
+                    Connect
+                </h4>
+                <ul class="mt-4 space-y-2 text-sm">
+                    <li>
+                        <a
+                            href="https://discord.gg/tNTTPzkrra"
+                            aria-label="Discord"
+                            class="hover:text-white transition"
+                        >
+                            Discord
+                        </a>
+                    </li>
+                    <li>
+                        <a
+                            href="https://www.youtube.com/@propculturefpv"
+                            aria-label="YouTube"
+                            rel="me noopener"
+                            class="hover:text-white transition"
+                        >
+                            YouTube
+                        </a>
+                    </li>
+                    <li>
+                        <a
+                            href="https://instagram.com/propculturefpv"
+                            aria-label="Instagram"
+                            rel="me noopener"
+                            class="hover:text-white transition"
+                        >
+                            Instagram
+                        </a>
+                    </li>
+                    <li>
+                        <a
+                            href="https://github.com/Prop-Culture/www"
+                            rel="noopener"
+                            class="hover:text-white transition"
+                        >
+                            Site source on GitHub
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <div
+            class="mt-12 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-ink-700 pt-8"
+        >
+            <p class="text-xs text-ink-400">
+                &copy; 2025–{new Date().getFullYear()} Prop Culture Flight Club. All
+                rights reserved.
+            </p>
+            <p class="osd text-ink-500">
+                Denver, Colorado &middot;{" "}
+                {/* The scan. It reads "5.8 GHz" until somebody presses it,
+                then a real raceband channel and its real frequency, stepping
+                one press at a time.
+
+                Keyboard reachable and labelled, unlike the patch above: this
+                is the beacon that does not need a mouse. The label says
+                "channel" and not "easter egg", which is the register the OSD
+                grammar on this site holds everywhere else.
+
+                `uppercase` on the button and not only on the paragraph,
+                because a form control does not inherit `text-transform` from
+                its surroundings in any current browser. The `osd` utility on
+                the paragraph had been uppercasing this line since it was
+                written, and wrapping it in a button quietly turned "5.8 GHZ"
+                back into "5.8 GHz" next to a fully capitalised "DENVER,
+                COLORADO". */}
+                <button
+                    type="button"
+                    data-signal-scan
+                    data-channels={JSON.stringify(scan)}
+                    data-target={signalId}
+                    aria-label="Change channel"
+                    class="cursor-pointer uppercase underline decoration-dotted decoration-ink-600 underline-offset-4 transition hover:text-ink-300 hover:decoration-ink-400"
+                >
+                    <span data-signal-scan-label>5.8 GHz</span>
+                </button>
+            </p>
+        </div>
+    </Container>
+</footer>
+
+<style>
+    /*
+     * Analog video loss, which is the only thing a patch on a 5.8 GHz website
+     * should do when you poke it.
+     *
+     * The noise is a tiled SVG `feTurbulence` rather than a canvas or a GIF:
+     * it is a few hundred bytes inline, it needs no script running per frame,
+     * and it scales with the badge. Fractal noise at this frequency is what
+     * analog snow actually looks like, which is why it reads immediately to
+     * anybody who has worn goggles at the edge of range.
+     *
+     * The animation is the accessibility risk in this whole feature. Snow is a
+     * flashing high-contrast pattern, so under `prefers-reduced-motion` the
+     * burst becomes one still frame that fades: the beacon is still found, the
+     * toast still says so, and nothing strobes. The burst is also short and
+     * one-shot, never a loop.
+     */
+    .signal-static {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        pointer-events: none;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+        background-size: 120px 120px;
+        mix-blend-mode: screen;
+    }
+
+    .signal-patch[data-lost] .signal-static {
+        animation: signal-snow 900ms steps(6, end) 1 forwards;
+    }
+
+    @keyframes signal-snow {
+        0% {
+            opacity: 0.85;
+            background-position: 0 0;
+        }
+        25% {
+            opacity: 0.7;
+            background-position: -30px 14px;
+        }
+        50% {
+            opacity: 0.85;
+            background-position: 22px -18px;
+        }
+        75% {
+            opacity: 0.6;
+            background-position: -12px 26px;
+        }
+        100% {
+            opacity: 0;
+            background-position: 0 0;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .signal-patch[data-lost] .signal-static {
+            animation: signal-dip 900ms ease-out 1 forwards;
+        }
+
+        @keyframes signal-dip {
+            0% {
+                opacity: 0.5;
+            }
+            100% {
+                opacity: 0;
+            }
+        }
+    }
+</style>
+
+<script>
+    /**
+     * The footer's two beacons. Both report to `window.pc`, which
+     * `SignalHunt.astro` owns; neither knows how many beacons there are or
+     * what finding them gets you.
+     *
+     * Not `is:inline`, so Astro emits this once for the whole site rather than
+     * per page, and the module can be deferred: there is no first-paint work
+     * here and a click before it loads lands in the stub's queue.
+     */
+
+    /* --- The patch: tap it until it loses video. ------------------------- */
+
+    /*
+     * Three taps inside two seconds, which is a number with a reason behind
+     * it. One tap is an accident on a decorative image. A double click is
+     * what a browser does to select a word and what a reader does by mistake.
+     * Three is deliberate, and the two second window means three separate
+     * visits to the footer over a session do not add up to a find.
+     */
+    const TAPS = 3;
+    const WINDOW_MS = 2000;
+
+    for (const patch of document.querySelectorAll<HTMLElement>(
+        "[data-signal-patch]",
+    )) {
+        let taps: number[] = [];
+        patch.addEventListener("click", () => {
+            const now = Date.now();
+            taps = [...taps, now].filter((t) => now - t < WINDOW_MS);
+            if (taps.length < TAPS) return;
+            taps = [];
+            // Re-triggering a one-shot CSS animation needs the attribute off
+            // for a frame, or a second burst on an already-lost patch paints
+            // nothing and the egg looks broken the moment somebody tries it
+            // again.
+            patch.removeAttribute("data-lost");
+            requestAnimationFrame(() => patch.setAttribute("data-lost", ""));
+            window.pc?.found("static");
+        });
+    }
+
+    /* --- The scan: step the raceband and listen. ------------------------ */
+
+    for (const scan of document.querySelectorAll<HTMLElement>(
+        "[data-signal-scan]",
+    )) {
+        const label = scan.querySelector("[data-signal-scan-label]");
+        const channels: { id: string; mhz: number }[] = JSON.parse(
+            scan.dataset.channels || "[]",
+        );
+        const target = scan.dataset.target;
+        if (!label || channels.length === 0 || !target) continue;
+
+        // -1 is "not tuned yet", which is the state the page ships in: the
+        // footer reads "5.8 GHz" until somebody asks it for a channel.
+        let at = -1;
+
+        scan.addEventListener("click", () => {
+            at = (at + 1) % channels.length;
+            const channel = channels[at];
+            const carrier = channel.id === target;
+            label.textContent = carrier
+                ? `${channel.id} ${channel.mhz} MHz · carrier`
+                : `${channel.id} ${channel.mhz} MHz`;
+            if (carrier) window.pc?.found("scan");
+        });
+    }
+</script>

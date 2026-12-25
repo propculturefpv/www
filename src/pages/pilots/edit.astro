@@ -1,0 +1,100 @@
+---
+import Layout from "../../components/Layout.astro";
+import ProfileForm from "../../components/ProfileForm.astro";
+import { readViewer } from "../../lib/auth/viewer";
+import { authEnv } from "../../lib/auth/store";
+import { getProfile, type PilotProfile } from "../../lib/pilots/store";
+
+// Not prerendered, and this is not a preference. A prerendered page bakes in
+// the build-time session, which is always signed out, so the gate below would
+// either lock everyone out for ever or never run. The same scar the tools
+// directory carries.
+export const prerender = false;
+
+const title = "Your pilot profile";
+const description = "What the club sees about you and what you fly.";
+
+const viewer = await readViewer(Astro.request);
+const auth = authEnv();
+
+// Filled in on the server rather than fetched, so a member with a slow
+// connection never sees their own profile blank for a second and never risks
+// saving that blank over the real one. The form is the current profile from
+// the first paint.
+let profile: PilotProfile | null = null;
+if (viewer.signedIn && auth) profile = await getProfile(auth.db, viewer.session.memberId);
+
+const signInUrl = `/api/auth/discord/start?next=${encodeURIComponent("/pilots/edit")}`;
+---
+
+<Layout title={title} description={description}>
+    <Fragment slot="structured-data">
+        {/* Members only, and never in an index. Gated is not the same as
+            unindexed, and this needs to be both. */}
+        <meta name="robots" content="noindex, nofollow" />
+    </Fragment>
+
+    <div class="max-w-2xl mx-auto px-6">
+        <div class="py-12 lg:py-16">
+            <p
+                class="uppercase tracking-wide text-sm font-bold text-rust-600 dark:text-rust-400"
+            >
+                Prop Culture
+            </p>
+            <h1
+                class="text-4xl lg:text-5xl font-bold text-ink-900 dark:text-ink-100 mt-2"
+            >
+                {title}
+            </h1>
+
+            {
+                !viewer.signedIn && (
+                    <div id="signed-out">
+                        <p class="max-w-xl mt-6 text-lg text-ink-600 dark:text-ink-300">
+                            Tell the rest of the club who you are and what you
+                            fly. Your profile stays inside the club: it is
+                            behind the same sign in as everything else here,
+                            and search engines are told to leave it alone.
+                        </p>
+                        <a
+                            id="signin"
+                            href={signInUrl}
+                            class="inline-block mt-8 rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition"
+                        >
+                            Sign in with Discord
+                        </a>
+                    </div>
+                )
+            }
+
+            {
+                viewer.signedIn && !auth && (
+                    <p class="mt-6 max-w-xl text-ink-600 dark:text-ink-300">
+                        Profiles are not configured on this server. Run it with
+                        <code>npm run preview</code>, which starts the Workers runtime
+                        with the database bound.
+                    </p>
+                )
+            }
+
+            {
+                viewer.signedIn && auth && (
+                    /* The form itself is a component because the admin console
+                       edits a profile with the same one. The endpoints are the
+                       difference and they are the whole difference: this page
+                       writes to /api/pilots/me, which takes no id and so has
+                       no ownership comparison to get wrong. */
+                    <ProfileForm
+                        profile={profile}
+                        memberId={viewer.session.memberId}
+                        handle={viewer.session.handle}
+                        endpoint="/api/pilots/me"
+                        photoEndpoint="/api/pilots/photo"
+                        afterDelete="/pilots/edit"
+                        owner={true}
+                    />
+                )
+            }
+        </div>
+    </div>
+</Layout>

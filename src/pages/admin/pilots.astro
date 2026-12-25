@@ -1,0 +1,197 @@
+---
+import AdminShell from "../../components/AdminShell.astro";
+import { adminRefusal, checkAdmin } from "../../lib/admin/config";
+import { ago } from "../../lib/admin/format";
+import { listProfiles } from "../../lib/admin/store";
+import { profileHref } from "../../lib/pilots/slug";
+
+export const prerender = false;
+
+const gate = await checkAdmin(Astro.request);
+if (gate.state !== "admin") return adminRefusal(gate, Astro.url.pathname);
+const admin = gate.env;
+
+const now = Date.now();
+const profiles = await listProfiles(admin.db);
+const listed = profiles.filter((p) => p.visibility === "listed");
+
+/**
+ * Every link on this page, collected so they can be read in one place.
+ *
+ * The two URL fields are the only strings on the site that one member types
+ * and another member's browser puts in an `href`. `cleanUrl` already refuses
+ * anything that is not http or https, and `check:pilots` throws the usual pile
+ * of schemes at it on every run, so this list is not a safety net. It is a
+ * reading aid: a link that parses perfectly can still point somewhere that has
+ * no business on a club directory, and that is a judgement nothing can make
+ * but a person.
+ */
+const links = profiles.flatMap((p) =>
+    p.links.map((l) => ({
+        profile: p,
+        kind: l.kind === "video" ? "Video" : "Link",
+        label: l.label,
+        url: l.url,
+    })),
+);
+
+const cell = "px-3 py-2 align-top";
+const head =
+    "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-500 dark:text-ink-400";
+---
+
+<AdminShell
+    active="pilots"
+    title="Pilots"
+    blurb="Every profile a member has written, listed or not."
+>
+    <p class="max-w-2xl text-sm text-ink-600 dark:text-ink-300">
+        {profiles.length} profile{profiles.length === 1 ? "" : "s"},{" "}
+        {listed.length} of them in the directory. Unlisted profiles are included
+        here and nowhere else on the site: <code class="font-mono text-xs">/pilots</code>
+        leaves them out because that is what the member asked for, and this page
+        is the moderation view rather than the directory.
+    </p>
+
+    {
+        profiles.length === 0 ? (
+            <p class="mt-8 text-ink-600 dark:text-ink-300">
+                Nobody has written a profile yet.
+            </p>
+        ) : (
+            <div class="mt-6 overflow-x-auto border border-ink-200 dark:border-ink-800">
+                <table class="w-full min-w-[48rem] border-collapse text-sm">
+                    <thead class="bg-ink-100 dark:bg-ink-900">
+                        <tr>
+                            <th scope="col" class={head}>
+                                Pilot
+                            </th>
+                            <th scope="col" class={head}>
+                                In the directory
+                            </th>
+                            <th scope="col" class={head}>
+                                Says
+                            </th>
+                            <th scope="col" class={head}>
+                                Fleet
+                            </th>
+                            <th scope="col" class={head}>
+                                Edited
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {profiles.map((p) => (
+                            <tr class="border-t border-ink-200 odd:bg-white even:bg-ink-50 dark:border-ink-800 dark:odd:bg-ink-950 dark:even:bg-ink-900">
+                                <td class={cell}>
+                                    <a
+                                        href={profileHref(p.slug, p.memberId)}
+                                        class="font-semibold text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                                    >
+                                        {p.name}
+                                    </a>
+                                    <span class="block text-xs text-ink-500 dark:text-ink-400">
+                                        {p.handle}
+                                        {p.homeField && <> · {p.homeField}</>}
+                                    </span>
+                                    <span class="block text-xs text-ink-500 dark:text-ink-400">
+                                        {p.slug ? (
+                                            <span class="font-mono">/pilots/{p.slug}</span>
+                                        ) : (
+                                            <span>No address yet</span>
+                                        )}
+                                        {p.photoAt ? <> · Photo</> : null}
+                                    </span>
+                                    <a
+                                        href={`/admin/pilots/${p.memberId}`}
+                                        class="mt-1 inline-block text-xs font-semibold text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                                    >
+                                        Edit this profile
+                                    </a>
+                                </td>
+                                <td class={cell}>
+                                    {p.visibility === "listed" ? (
+                                        <span class="text-ink-800 dark:text-ink-200">
+                                            Listed
+                                        </span>
+                                    ) : (
+                                        <span class="text-ink-500 dark:text-ink-400">
+                                            Unlisted
+                                        </span>
+                                    )}
+                                </td>
+                                <td class={`${cell} max-w-sm`}>
+                                    <span class="text-ink-700 dark:text-ink-300">
+                                        {p.tagline || "–"}
+                                    </span>
+                                </td>
+                                <td class={cell}>{p.aircraft || "–"}</td>
+                                <td class={`${cell} text-xs text-ink-500 dark:text-ink-400`}>
+                                    {ago(p.updatedAt, now)}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        )
+    }
+
+    <section class="mt-10">
+        <h2 class="text-lg font-bold text-ink-900 dark:text-ink-100">
+            Links on profiles ({links.length})
+        </h2>
+        <p class="mt-2 max-w-2xl text-sm text-ink-600 dark:text-ink-300">
+            Every link a member has put on their page, in one list, so they can
+            be read without opening twenty profiles. Shown as text rather than
+            as links on purpose: this is the page for looking at a URL, not for
+            following one.
+        </p>
+        {
+            links.length === 0 ? (
+                <p class="mt-4 text-ink-600 dark:text-ink-300">
+                    Nobody has added one.
+                </p>
+            ) : (
+                <ul class="mt-4 divide-y divide-ink-200 border border-ink-200 dark:divide-ink-800 dark:border-ink-800">
+                    {links.map((link) => (
+                        <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1 bg-white px-3 py-2 text-sm dark:bg-ink-950">
+                            <span class="w-14 shrink-0 text-xs font-semibold uppercase tracking-wide text-ink-500 dark:text-ink-400">
+                                {link.kind}
+                            </span>
+                            <a
+                                href={profileHref(link.profile.slug, link.profile.memberId)}
+                                class="font-semibold text-ink-800 hover:text-rust-600 dark:text-ink-200 dark:hover:text-rust-400"
+                            >
+                                {link.profile.name}
+                            </a>
+                            <span class="break-all font-mono text-xs text-ink-600 dark:text-ink-300">
+                                {link.url}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            )
+        }
+    </section>
+
+    <p class="mt-10 max-w-2xl text-sm text-ink-600 dark:text-ink-300">
+        There is an edit button here now, and it is worth knowing exactly what
+        it is. A profile is still a member's own writing about themselves, and
+        the route they use,
+        <code class="font-mono text-xs">/api/pilots/me</code>, still takes no id
+        at all: the member comes from the session, so there is no id to compare
+        against and therefore no comparison to get wrong. Editing from here
+        goes through <code class="font-mono text-xs">/api/pilots/&lt;id&gt;</code>
+        instead, which checks the same ADMIN_MEMBER_IDS allowlist that opens
+        this console and answers 404 to anybody else.
+    </p>
+    <p class="mt-4 max-w-2xl text-sm text-ink-600 dark:text-ink-300">
+        It uses the same form the member does, with the same limits, so there
+        is no admin-only field and no way past a rule. Last save wins: anything
+        changed here can be changed back by its owner the next time they open
+        the form, and nothing warns either of you that the other was there. Use
+        it for a pilot who would rather you typed it, and for something that
+        has to come off the page now.
+    </p>
+</AdminShell>

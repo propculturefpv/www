@@ -1,0 +1,258 @@
+---
+import AdminShell from "../../components/AdminShell.astro";
+import { adminRefusal, checkAdmin } from "../../lib/admin/config";
+import { isAdmin } from "../../lib/admin/gate.mjs";
+import { ago, day } from "../../lib/admin/format";
+import { listMembers } from "../../lib/admin/store";
+
+export const prerender = false;
+
+const gate = await checkAdmin(Astro.request);
+if (gate.state !== "admin") return adminRefusal(gate, Astro.url.pathname);
+const admin = gate.env;
+
+const now = Date.now();
+const members = await listMembers(admin.db, now);
+
+// Who else holds the console. Worth marking on the roster for two reasons:
+// the list is three people and you should be able to see at a glance that it
+// is still three, and a row marked here is a row no destructive admin action
+// may ever be aimed at (`mayRemove`). Shown only to an admin, which is the
+// only person who can open this page; /api/invite-revoke deliberately refuses
+// to tell a non-admin who the admins are, and nothing here changes that.
+const admins = members.filter((m) => isAdmin(admin.adminMemberIds, m.id));
+// An id on the allowlist with no member row behind it. Almost always a typo
+// in the secret, or somebody who has not signed in yet, and it is invisible
+// otherwise: the console simply never opens for them and nobody can see why.
+const unmatchedAdminIds = admin.adminMemberIds.filter(
+    (id) => !members.some((m) => m.id === id),
+);
+
+// Filtering happens here rather than in the query. The roster is a club, not a
+// user base, so the whole thing is already in memory and a second round trip
+// to D1 to narrow a list of forty rows would be slower than this.
+const q = (Astro.url.searchParams.get("q") ?? "").trim().toLowerCase();
+const shown = q
+    ? members.filter(
+          (m) => m.handle.toLowerCase().includes(q) || m.id.toLowerCase().includes(q),
+      )
+    : members;
+
+/** First character of a handle, for the placeholder when there is no avatar. */
+function initial(name: string): string {
+    // Array.from, not slice, so an emoji handle is not cut in half and
+    // rendered as a replacement character. Same reason /pilots does it.
+    const first = Array.from(name.trim())[0];
+    return first ? first.toUpperCase() : "?";
+}
+
+const cell = "px-3 py-2 align-middle";
+const head =
+    "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-500 dark:text-ink-400";
+---
+
+<AdminShell
+    active="members"
+    title="Members"
+    blurb="Everyone who has signed in, and what they have around the site."
+>
+    <form method="get" class="flex flex-wrap items-end gap-3">
+        <label class="block">
+            <span
+                class="block text-xs font-semibold uppercase tracking-wide text-ink-500 dark:text-ink-400"
+            >
+                Find
+            </span>
+            <input
+                type="search"
+                name="q"
+                value={q}
+                placeholder="handle or member id"
+                class="mt-1 w-64 border border-ink-300 bg-white px-3 py-2 text-sm text-ink-900 placeholder:text-ink-400 focus:border-rust-500 focus:outline-none dark:border-ink-700 dark:bg-ink-900 dark:text-ink-100"
+            />
+        </label>
+        <button
+            type="submit"
+            class="border border-ink-300 bg-ink-100 px-4 py-2 text-sm font-semibold text-ink-800 hover:bg-ink-200 dark:border-ink-700 dark:bg-ink-800 dark:text-ink-100 dark:hover:bg-ink-700"
+        >
+            Search
+        </button>
+        {
+            q && (
+                <a
+                    href="/admin/members"
+                    class="py-2 text-sm font-semibold text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                >
+                    Clear
+                </a>
+            )
+        }
+        <p class="ml-auto py-2 text-sm text-ink-500 dark:text-ink-400">
+            {shown.length} of {members.length}
+        </p>
+    </form>
+
+    {
+        unmatchedAdminIds.length > 0 && (
+            <p class="mt-4 max-w-2xl border-l-2 border-signal-500 bg-white px-4 py-3 text-sm text-ink-800 dark:bg-ink-900 dark:text-ink-200">
+                {unmatchedAdminIds.length} id on ADMIN_MEMBER_IDS has no member
+                row behind it:{" "}
+                <code class="font-mono text-xs">
+                    {unmatchedAdminIds.join(", ")}
+                </code>
+                . Either it is a typo in the secret or that person has not
+                signed in yet. Nothing warns about this anywhere else: the
+                console just never opens for them.
+            </p>
+        )
+    }
+
+    {
+        shown.length === 0 ? (
+            <p class="mt-8 text-ink-600 dark:text-ink-300">
+                {members.length === 0
+                    ? "Nobody has signed in yet."
+                    : "No member matches that."}
+            </p>
+        ) : (
+            <div class="mt-6 overflow-x-auto border border-ink-200 dark:border-ink-800">
+                <table class="w-full min-w-[46rem] border-collapse text-sm">
+                    <thead class="bg-ink-100 dark:bg-ink-900">
+                        <tr>
+                            <th scope="col" class={head}>
+                                Member
+                            </th>
+                            <th scope="col" class={head}>
+                                Joined
+                            </th>
+                            <th scope="col" class={head}>
+                                Profile
+                            </th>
+                            <th scope="col" class={head}>
+                                Fleet
+                            </th>
+                            <th scope="col" class={head}>
+                                Hangar
+                            </th>
+                            <th scope="col" class={head}>
+                                Up now
+                            </th>
+                            <th scope="col" class={head}>
+                                Downloads
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {shown.map((m) => (
+                            <tr class="border-t border-ink-200 odd:bg-white even:bg-ink-50 dark:border-ink-800 dark:odd:bg-ink-950 dark:even:bg-ink-900">
+                                <td class={cell}>
+                                    <div class="flex items-center gap-2">
+                                        {m.avatarUrl ? (
+                                            <img
+                                                src={m.avatarUrl}
+                                                alt=""
+                                                width="28"
+                                                height="28"
+                                                loading="lazy"
+                                                class="h-7 w-7 rounded-full"
+                                            />
+                                        ) : (
+                                            <span
+                                                aria-hidden="true"
+                                                class="flex h-7 w-7 items-center justify-center rounded-full bg-ink-200 text-xs font-bold text-ink-600 dark:bg-ink-800 dark:text-ink-300"
+                                            >
+                                                {initial(m.handle)}
+                                            </span>
+                                        )}
+                                        <span>
+                                            <span class="block font-semibold text-ink-900 dark:text-ink-100">
+                                                {m.handle}
+                                                {isAdmin(
+                                                    admin.adminMemberIds,
+                                                    m.id,
+                                                ) && (
+                                                    <span
+                                                        title="Holds the admin console. Not removable from here, by anybody."
+                                                        class="ml-2 bg-rust-100 px-1.5 py-0.5 align-middle text-[0.65rem] font-bold uppercase tracking-wide text-rust-700 dark:bg-rust-950 dark:text-rust-300"
+                                                    >
+                                                        Admin
+                                                    </span>
+                                                )}
+                                            </span>
+                                            <span class="block font-mono text-xs text-ink-500 dark:text-ink-400">
+                                                {m.id}
+                                            </span>
+                                        </span>
+                                    </div>
+                                </td>
+                                <td class={cell}>
+                                    <span class="block text-ink-800 dark:text-ink-200">
+                                        {day(m.createdAt)}
+                                    </span>
+                                    <span class="block text-xs text-ink-500 dark:text-ink-400">
+                                        {ago(m.createdAt, now)}
+                                    </span>
+                                </td>
+                                <td class={cell}>
+                                    {m.profileVisibility === null ? (
+                                        <span class="text-ink-400 dark:text-ink-500">
+                                            None
+                                        </span>
+                                    ) : (
+                                        <a
+                                            href={`/pilots/${m.id}`}
+                                            class="font-semibold text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                                        >
+                                            {m.profileVisibility === "listed"
+                                                ? "Listed"
+                                                : "Unlisted"}
+                                        </a>
+                                    )}
+                                </td>
+                                <td class={cell}>{m.aircraft || "–"}</td>
+                                <td class={cell}>{m.craft || "–"}</td>
+                                <td class={cell}>
+                                    {m.liveCollections || "–"}
+                                </td>
+                                <td class={cell}>{m.downloads || "–"}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        )
+    }
+
+    <div class="mt-8 max-w-2xl space-y-3 text-sm text-ink-600 dark:text-ink-300">
+        <p>
+            <strong class="font-semibold text-ink-800 dark:text-ink-200">
+                Fleet is not Hangar.
+            </strong>{" "}
+            Fleet counts the aircraft a member typed onto their public profile
+            for other people to read. Hangar counts the Betaflight
+            configurations they have stored privately. The two are never joined,
+            and the dumps themselves are not readable from here.
+        </p>
+        <p>
+            <strong class="font-semibold text-ink-800 dark:text-ink-200">
+                Admins cannot remove each other, and there is nothing here that
+                could.
+            </strong>{" "}
+            The {admins.length === 1 ? "one marked row is" : `${admins.length} marked rows are`}{" "}
+            the people who hold this console. The list is a deployment secret
+            rather than a table, so no page and no route can write it, and the
+            rule that an admin is never a valid target of an admin action lives
+            in <code class="font-mono text-xs">mayRemove</code> for the day
+            somebody adds a button that would need it.
+        </p>
+        <p>
+            <strong class="font-semibold text-ink-800 dark:text-ink-200">
+                There is no account to suspend.
+            </strong>{" "}
+            A row appears here the first time somebody signs in, and signing in
+            requires being in the club Discord. Removing somebody is a Discord
+            action, not a website one: once they are out of the guild, the next
+            sign in fails and this row stops mattering.
+        </p>
+    </div>
+</AdminShell>

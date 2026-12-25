@@ -1,0 +1,93 @@
+---
+import { TIME_ZONE } from "../lib/events/format";
+import {
+    formatPrecip,
+    formatTemp,
+    formatWind,
+    nwsForecastUrl,
+    type SessionWeather,
+} from "../lib/events/weather";
+
+/**
+ * The forecast for a session, from the National Weather Service.
+ *
+ * Rendered only when there is a forecast, the same rule the map follows and
+ * the same one the video grid on the front page follows: the parent passes
+ * null and this does not render at all. There is no empty state, because
+ * "no forecast yet" is not information anybody needs on an event page and a
+ * box saying so is a box in the way of the address.
+ *
+ * The numbers go in the `osd` grammar deliberately. Per its note in
+ * global.css it is only ever allowed to carry real values, and these are the
+ * NWS's own, for the hours the session actually covers.
+ *
+ * Nothing here advises. The page prints wind, temperature and chance of rain,
+ * and which quad that means is the pilot's call.
+ */
+interface Props {
+    weather: SessionWeather;
+    coordinates: { lat: number; lng: number };
+}
+
+const { weather, coordinates } = Astro.props;
+
+const asOf = weather.generatedAt ? new Date(weather.generatedAt) : null;
+const asOfText =
+    asOf && !Number.isNaN(asOf.getTime())
+        ? new Intl.DateTimeFormat("en-US", {
+              month: "short",
+              day: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+              timeZone: TIME_ZONE,
+          }).format(asOf)
+        : "";
+
+const rows = [
+    { label: "Wind", value: formatWind(weather) },
+    { label: "Temp", value: formatTemp(weather) },
+    { label: "Rain", value: formatPrecip(weather) },
+];
+---
+
+<div class="rounded-2xl bg-white p-5 dark:bg-ink-900">
+    <dl class="space-y-2">
+        {
+            rows.map((row) => (
+                <div class="flex items-baseline justify-between gap-4">
+                    <dt class="osd text-ink-500 dark:text-ink-400">{row.label}</dt>
+                    <dd class="osd text-base tracking-[0.08em] text-ink-900 dark:text-ink-100">
+                        {row.value}
+                    </dd>
+                </div>
+            ))
+        }
+    </dl>
+
+    {
+        weather.shortForecast && (
+            <p class="mt-4 border-t border-ink-200 pt-4 text-sm text-ink-700 dark:border-ink-700 dark:text-ink-300">
+                {weather.shortForecast}
+            </p>
+        )
+    }
+
+    {/* Said plainly, because a forecast with no source and no time on it is
+        just a number on a page. The hours are named so nobody reads a two
+        hour window as a whole day, and the "as of" is there because the one
+        thing worse than no forecast is a stale one that looks current. */}
+    <p class="mt-3 text-xs text-ink-500 dark:text-ink-400">
+        {weather.hours === 1
+            ? "The hour this session starts, from the "
+            : `The ${weather.hours} hours of this session, from the `}
+        <a
+            href={nwsForecastUrl(coordinates)}
+            rel="noopener"
+            target="_blank"
+            class="font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300"
+        >
+            National Weather Service
+        </a>
+        {asOfText ? `, issued ${asOfText}.` : "."}
+    </p>
+</div>

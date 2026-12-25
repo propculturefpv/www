@@ -1,0 +1,286 @@
+---
+/**
+ * The main figure on /learn/esc: a battery becoming rotation.
+ *
+ * A brushless motor drawn with three coils and one pair of magnets, and the
+ * ESC's three half bridges beside it. The ESC steps through six switch
+ * patterns, one electrical cycle, and the magnets follow the field around.
+ * The duty slider is the throttle: how much of every switching period the
+ * active high side switch is on, which is the average voltage the winding
+ * sees, which is how hard the field pulls.
+ *
+ * Simplified on purpose, and the caption says how: one magnet pair instead of
+ * fourteen magnets, a rotor in the middle instead of a bell outside, and the
+ * speed slowed by orders of magnitude. The step order, which phase is high,
+ * which is low and which floats, is the real six step sequence an ESC
+ * running BLHeli_S, Bluejay or AM32 uses.
+ *
+ * The step is chosen from the rotor's position (the field is kept roughly a
+ * quarter turn ahead of the magnet), which is what a real ESC does by
+ * listening to the floating phase. The figure does not fake that with a timer.
+ *
+ * The step table, the field directions and the choice of step all come from
+ * `src/lib/learn/esc.mjs`, which `check:esc` tests; nothing here restates
+ * them.
+ *
+ * Motion: does not start under `prefers-reduced-motion`, stops off screen.
+ */
+import Figure from "./Figure.astro";
+import { COIL_ANGLE, PHASES } from "../../lib/learn/esc.mjs";
+
+const C = 170; // motor centre
+const COILS = PHASES.map((id: string) => ({ id, angle: COIL_ANGLE[id as "A" | "B" | "C"] }));
+const rad = (d: number) => (d * Math.PI) / 180;
+const LEGS = [
+    { id: "A", x: 70 },
+    { id: "B", x: 170 },
+    { id: "C", x: 270 },
+];
+---
+
+<Figure
+    label="How an ESC turns a battery into rotation"
+    caption="Drawn with one pair of magnets and slowed down enormously. A 14 magnet motor runs through this six step cycle seven times for every turn of the bell, and at full throttle that's tens of thousands of steps a second."
+>
+    <motor-cycle class="block">
+        <div class="grid grid-cols-1 md:grid-cols-[1.1fr_1fr] gap-6 items-center">
+            {/* --- the motor ---------------------------------------------- */}
+            <svg viewBox="0 0 340 340" class="w-full max-w-sm mx-auto h-auto" role="img" aria-label="A three phase motor with its coils lighting in sequence and a magnet rotor following.">
+                <circle cx={C} cy={C} r="150" fill="none" stroke="var(--color-ink-800)" stroke-width="18" />
+                {
+                    COILS.map((c) => {
+                        const x = C + 118 * Math.cos(rad(c.angle));
+                        const y = C + 118 * Math.sin(rad(c.angle));
+                        const lx = C + 162 * Math.cos(rad(c.angle));
+                        const ly = C + 162 * Math.sin(rad(c.angle));
+                        return (
+                            <g>
+                                <rect
+                                    data-coil={c.id}
+                                    x={x - 22}
+                                    y={y - 30}
+                                    width="44"
+                                    height="60"
+                                    rx="8"
+                                    transform={`rotate(${c.angle + 90} ${x} ${y})`}
+                                    fill="var(--color-ink-900)"
+                                    stroke="var(--color-ink-700)"
+                                    stroke-width="3"
+                                />
+                                <text x={lx} y={ly + 6} text-anchor="middle" class="font-display" font-size="18" font-weight="700" fill="var(--color-ink-400)" data-coil-label={c.id}>
+                                    {c.id}
+                                </text>
+                            </g>
+                        );
+                    })
+                }
+                {/* The field the coils make right now. */}
+                <line data-el="field" x1={C} y1={C} x2={C} y2={C - 90} stroke="var(--color-signal-300)" stroke-width="4" stroke-dasharray="2 8" stroke-linecap="round" />
+                {/* The rotor: north half rust, south half ink. */}
+                <g data-el="rotor" transform={`rotate(0 ${C} ${C})`}>
+                    <path d={`M${C - 62} ${C} A62 62 0 0 1 ${C + 62} ${C} Z`} fill="var(--color-rust-600)" />
+                    <path d={`M${C - 62} ${C} A62 62 0 0 0 ${C + 62} ${C} Z`} fill="var(--color-ink-600)" />
+                    <text x={C} y={C - 24} text-anchor="middle" class="font-display" font-size="22" font-weight="700" fill="white">N</text>
+                    <text x={C} y={C + 40} text-anchor="middle" class="font-display" font-size="22" font-weight="700" fill="var(--color-ink-200)">S</text>
+                    <circle cx={C} cy={C} r="6" fill="var(--color-ink-950)" />
+                </g>
+            </svg>
+            <p class="md:col-start-1 md:row-start-2 -mt-2 text-sm text-ink-400 text-center">
+                <span class="text-rust-400 font-semibold">Rust</span>: current in.
+                <span class="text-signal-300 font-semibold">Gold</span>: current out.
+                Dark: switched off. Dotted line: where the coils are pulling.
+            </p>
+
+            {/* --- the ESC's six switches --------------------------------- */}
+            <div class="md:col-start-2 md:row-start-1 md:row-span-2">
+                <svg viewBox="0 0 340 250" class="w-full h-auto" role="img" aria-label="Three half bridges, six switches, between the battery's positive and negative rails.">
+                    <line x1="30" x2="310" y1="30" y2="30" stroke="var(--color-rust-500)" stroke-width="4" />
+                    <line x1="30" x2="310" y1="210" y2="210" stroke="var(--color-ink-500)" stroke-width="4" />
+                    <text x="30" y="20" font-size="15" fill="var(--color-rust-300)">Battery +</text>
+                    <text x="30" y="236" font-size="15" fill="var(--color-ink-400)">Battery −</text>
+                    {
+                        LEGS.map((l) => (
+                            <g>
+                                <line x1={l.x} x2={l.x} y1="30" y2="62" stroke="var(--color-ink-500)" stroke-width="3" />
+                                <line data-sw={`${l.id}hi`} x1={l.x} y1="62" x2={l.x + 18} y2="100" stroke="var(--color-ink-500)" stroke-width="3" stroke-linecap="round" />
+                                <line x1={l.x} x2={l.x} y1="100" y2="140" stroke="var(--color-ink-500)" stroke-width="3" />
+                                <line data-sw={`${l.id}lo`} x1={l.x} y1="140" x2={l.x + 18} y2="178" stroke="var(--color-ink-500)" stroke-width="3" stroke-linecap="round" />
+                                <line x1={l.x} x2={l.x} y1="178" y2="210" stroke="var(--color-ink-500)" stroke-width="3" />
+                                <circle cx={l.x} cy="120" r="5" fill="var(--color-ink-300)" />
+                                <line x1={l.x} x2={l.x + 34} y1="120" y2="120" stroke="var(--color-ink-500)" stroke-width="3" />
+                                <text x={l.x + 40} y="126" class="font-display" font-size="18" font-weight="700" fill="var(--color-ink-300)" data-leg-label={l.id}>
+                                    {l.id}
+                                </text>
+                            </g>
+                        ))
+                    }
+                </svg>
+
+                {/* What the active high side switch is doing, zoomed in. */}
+                <p class="mt-4 text-sm text-ink-400">The switch feeding the high phase, zoomed in:</p>
+                <svg viewBox="0 0 340 70" class="mt-1 w-full h-auto" aria-hidden="true">
+                    <path data-el="chop" d="" fill="none" stroke="var(--color-rust-400)" stroke-width="3" stroke-linejoin="round" />
+                    <line data-el="avg" x1="0" x2="340" y1="40" y2="40" stroke="var(--color-signal-300)" stroke-width="2" stroke-dasharray="6 5" />
+                </svg>
+                <p class="text-sm text-ink-400">
+                    Solid: the switch slamming on and off. Dashed: the average the winding actually feels.
+                </p>
+            </div>
+        </div>
+
+        <div class="mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <label class="block grow min-w-56">
+                <span class="osd text-ink-400">Throttle</span>
+                <input data-el="duty" type="range" min="5" max="100" value="45" class="mt-2 block w-full accent-rust-500" />
+            </label>
+            <p class="text-ink-200 normal-case" aria-live="polite">
+                On <span data-el="dutyOut" class="text-bone font-semibold">45%</span> of the time, so a full 4S pack's 16.8 V
+                feels like <span data-el="volts" class="text-bone font-semibold">7.6 V</span>
+            </p>
+        </div>
+
+        <p class="mt-4 text-lg text-ink-200 min-h-14" data-el="step" aria-live="off">
+            Current goes in through A and out through B. C is switched off, and the ESC is listening to it.
+        </p>
+        <p class="text-ink-400" data-el="cycles">0 electrical cycles</p>
+
+        <div class="mt-5">
+            <button type="button" data-el="play" class="osd uppercase rounded-lg px-4 py-2 bg-ink-800 text-bone hover:bg-ink-700">Pause</button>
+        </div>
+    </motor-cycle>
+</Figure>
+
+<script>
+    import { PHASES, STEPS, effectiveVoltage, fieldAngle, role, stepForRotor, wrap } from "../../lib/learn/esc.mjs";
+
+    const C = 170;
+    const PACK = 16.8;
+    const rad = (d: number) => (d * Math.PI) / 180;
+
+    class MotorCycleFigure extends HTMLElement {
+        theta = 0; // rotor, degrees, north pole direction
+        omega = 0; // degrees per second
+        step = -1;
+        steps = 0;
+        chop = 0;
+        playing = false;
+        visible = false;
+        raf = 0;
+        last = 0;
+
+        connectedCallback() {
+            const $ = (k: string) => this.querySelector(`[data-el="${k}"]`) as SVGElement & HTMLElement;
+            const duty = $("duty") as unknown as HTMLInputElement;
+            const coil = (id: string) => this.querySelector(`[data-coil="${id}"]`) as SVGElement;
+            const sw = (id: string) => this.querySelector(`[data-sw="${id}"]`) as SVGLineElement;
+
+            const setSwitch = (id: string, closed: boolean, color: string) => {
+                const el = sw(id);
+                const x1 = Number(el.getAttribute("x1"));
+                el.setAttribute("x2", String(closed ? x1 : x1 + 18));
+                el.setAttribute("stroke", closed ? color : "var(--color-ink-500)");
+                el.setAttribute("stroke-width", closed ? "6" : "3");
+            };
+
+            const describe = ([hi, lo]: string[]) => {
+                const off = PHASES.find((p: string) => p !== hi && p !== lo);
+                return `Current goes in through ${hi} and out through ${lo}. ${off} is switched off, and the ESC is listening to it.`;
+            };
+
+            const applyStep = (i: number) => {
+                if (i === this.step) return;
+                if (this.step >= 0 && i === (this.step + 1) % 6) {
+                    this.steps += 1;
+                    const cycles = Math.floor(this.steps / 6);
+                    $("cycles").textContent = `${cycles} electrical cycle${cycles === 1 ? "" : "s"}`;
+                }
+                this.step = i;
+                for (const p of PHASES) {
+                    const r = role(p, i);
+                    coil(p).setAttribute(
+                        "fill",
+                        r === "hi" ? "var(--color-rust-600)" : r === "lo" ? "var(--color-signal-500)" : "var(--color-ink-900)",
+                    );
+                    coil(p).setAttribute("stroke", r === "float" ? "var(--color-ink-700)" : "var(--color-bone)");
+                    setSwitch(`${p}hi`, r === "hi", "var(--color-rust-400)");
+                    setSwitch(`${p}lo`, r === "lo", "var(--color-signal-300)");
+                }
+                const f = fieldAngle(i);
+                $("field").setAttribute("x2", String(C + 120 * Math.cos(rad(f))));
+                $("field").setAttribute("y2", String(C + 120 * Math.sin(rad(f))));
+                $("step").textContent = describe(STEPS[i]);
+            };
+
+            /** The ESC's choice, from the magnet's position. */
+            const commutate = () => applyStep(stepForRotor(this.theta));
+
+            const drawChop = () => {
+                const d = Number(duty.value) / 100;
+                const period = 34;
+                let path = "";
+                for (let x = -period + (this.chop % period); x < 340; x += period) {
+                    const on = x + d * period;
+                    path += `M${x} 62 V12 H${on} V62 H${x + period} `;
+                }
+                $("chop").setAttribute("d", path);
+                const y = 62 - d * 50;
+                $("avg").setAttribute("y1", String(y));
+                $("avg").setAttribute("y2", String(y));
+            };
+
+            const renderDuty = () => {
+                const d = Number(duty.value) / 100;
+                $("dutyOut").textContent = `${Math.round(d * 100)}%`;
+                $("volts").textContent = `${effectiveVoltage(d, PACK).toFixed(1)} V`;
+                drawChop();
+            };
+
+            const frame = (now: number) => {
+                const dt = Math.min(0.05, (now - (this.last || now)) / 1000);
+                this.last = now;
+                const d = Number(duty.value) / 100;
+                // Speed settles where push balances drag, so it eases rather
+                // than jumps when the throttle moves.
+                const target = 30 + d * 330;
+                this.omega += (target - this.omega) * Math.min(1, dt * 2.5);
+                this.theta = wrap(this.theta + this.omega * dt);
+                $("rotor").setAttribute("transform", `rotate(${this.theta + 90} ${C} ${C})`);
+                commutate();
+                this.chop += dt * 40;
+                drawChop();
+                this.raf = requestAnimationFrame(frame);
+            };
+
+            const start = () => {
+                cancelAnimationFrame(this.raf);
+                this.last = 0;
+                if (this.playing && this.visible) this.raf = requestAnimationFrame(frame);
+            };
+            const setPlaying = (on: boolean) => {
+                this.playing = on;
+                $("play").textContent = on ? "Pause" : "Play";
+                start();
+            };
+
+            duty.addEventListener("input", renderDuty);
+            $("play").addEventListener("click", () => setPlaying(!this.playing));
+            new IntersectionObserver(([entry]) => {
+                this.visible = entry.isIntersecting;
+                start();
+            }).observe(this);
+
+            // First frame drawn even if nothing ever moves.
+            $("rotor").setAttribute("transform", `rotate(${this.theta + 90} ${C} ${C})`);
+            commutate();
+            renderDuty();
+            const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            setPlaying(!reduce);
+        }
+
+        disconnectedCallback() {
+            cancelAnimationFrame(this.raf);
+        }
+    }
+
+    customElements.define("motor-cycle", MotorCycleFigure);
+</script>

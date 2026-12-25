@@ -1,0 +1,94 @@
+/**
+ * For more details on how to configure Wrangler, refer to:
+ * https://developers.cloudflare.com/workers/wrangler/configuration/
+ */
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "propculture",
+	"compatibility_date": "2025-10-11",
+	"compatibility_flags": [
+		"nodejs_compat",
+		"global_fetch_strictly_public"
+	],
+	"assets": {
+		"binding": "ASSETS",
+		"directory": "./dist"
+	},
+	// The Cloudflare adapter provisions a SESSION KV namespace on deploy. It
+	// already exists, so leaving it undeclared makes wrangler try to create it
+	// again and fail with "a namespace with this account ID and title already
+	// exists". Declaring it binds the existing one instead.
+	"kv_namespaces": [
+		{
+			"binding": "SESSION",
+			"id": "16138f791935464894c9db49527276c9"
+		},
+		// Daily upload counters for the clip drop, keyed on a hashed address,
+		// and the last good copy of each Recent Flights feed (youtube-feed:*,
+		// youtube-short:*, see src/lib/youtube-feeds.ts). Every key written
+		// here carries a TTL, so it empties itself.
+		{
+			"binding": "CLIPS_KV",
+			"id": "c6e752ffbef446ac8e3592de95aef23c"
+		}
+	],
+	// Temporary clips behind /tools/drop. The three day expiry is enforced by
+	// the routes on every read; this bucket also carries a lifecycle rule
+	// ("expire-3d", prefix "clips/") that sweeps whatever nobody asks for
+	// again, plus an abort rule for uploads that were started and abandoned.
+	// If you recreate this bucket, recreate the rule too:
+	//   wrangler r2 bucket lifecycle add propculture-clips expire-3d "clips/" \
+	//     --expire-days 3 --abort-multipart-days 1
+	// Members and the per-member download ledger. D1 rather than KV because a
+	// member gets exactly one download of a clip, and that has to be decided by
+	// an atomic insert rather than a read followed by a write. Schema lives in
+	// migrations/; apply it with:
+	//   wrangler d1 migrations apply propculture-clips --remote
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "propculture-clips",
+			"database_id": "d547a945-d998-41dd-91f0-41fb983121f0",
+			"migrations_dir": "migrations"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "CLIPS",
+			"bucket_name": "propculture-clips"
+		}
+	],
+	"observability": {
+		"enabled": true
+	}
+	/**
+	 * Smart Placement
+	 * Docs: https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement
+	 */
+	// "placement": { "mode": "smart" }
+	/**
+	 * Bindings
+	 * Bindings allow your Worker to interact with resources on the Cloudflare Developer Platform, including
+	 * databases, object storage, AI inference, real-time communication and more.
+	 * https://developers.cloudflare.com/workers/runtime-apis/bindings/
+	 */
+	/**
+	 * Environment Variables
+	 * https://developers.cloudflare.com/workers/wrangler/configuration/#environment-variables
+	 */
+	// "vars": { "MY_VARIABLE": "production_value" }
+	/**
+	 * Note: Use secrets to store sensitive data.
+	 * https://developers.cloudflare.com/workers/configuration/secrets/
+	 */
+	/**
+	 * Static Assets
+	 * https://developers.cloudflare.com/workers/static-assets/binding/
+	 */
+	// "assets": { "directory": "./public/", "binding": "ASSETS" }
+	/**
+	 * Service Bindings (communicate between multiple Workers)
+	 * https://developers.cloudflare.com/workers/wrangler/configuration/#service-bindings
+	 */
+	// "services": [{ "binding": "MY_SERVICE", "service": "my-service" }]
+}
