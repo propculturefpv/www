@@ -142,6 +142,27 @@ export async function hasDownloaded(env: AuthEnv, clipId: string, memberId: stri
   return row !== null;
 }
 
+/**
+ * Which of these clips the member has already taken.
+ *
+ * The ids go over as one JSON value because D1 allows 100 bound parameters and
+ * a collection page renders more clips than that.
+ */
+export async function downloadedAmong(
+  env: AuthEnv,
+  clipIds: string[],
+  memberId: string,
+): Promise<Set<string>> {
+  if (clipIds.length === 0) return new Set();
+  const { results } = await env.db
+    .prepare(
+      "SELECT clip_id FROM downloads WHERE member_id = ? AND clip_id IN (SELECT value FROM json_each(?))",
+    )
+    .bind(memberId, JSON.stringify(clipIds))
+    .all<{ clip_id: string }>();
+  return new Set(results.map((row) => row.clip_id));
+}
+
 /** How many distinct members have taken this clip. For the share page. */
 export async function countDownloads(env: AuthEnv, clipId: string): Promise<number> {
   const row = await env.db

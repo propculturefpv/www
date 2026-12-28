@@ -10,7 +10,8 @@ import {
     type CollectionView,
 } from "../../../lib/clips/collection";
 import { getCollection, listChildren, listClipIds } from "../../../lib/clips/collections";
-import { authEnv } from "../../../lib/auth/store";
+import { authEnv, downloadedAmong } from "../../../lib/auth/store";
+import { readViewer } from "../../../lib/auth/viewer";
 
 export const prerender = false;
 
@@ -172,6 +173,21 @@ const heading = view?.title || "Clips";
 // on the page whether or not anything was dropped loose.
 const allClips = view ? [...view.clips, ...view.groups.flatMap((group) => group.clips)] : [];
 const count = allClips.length;
+
+// What the link at the top would fetch: every clip on the page this member has
+// not already taken, since each one can be downloaded once.
+const viewer = await readViewer(Astro.request);
+const taken =
+    auth && viewer.signedIn
+        ? await downloadedAmong(
+              auth,
+              allClips.map((clip) => clip.id),
+              viewer.session.memberId,
+          )
+        : new Set<string>();
+const toDownload = allClips.filter((clip) => !taken.has(clip.id));
+const downloadSize = toDownload.reduce((n, clip) => n + clip.size, 0);
+
 const remaining = view ? humanRemaining(view.expiresAt) : "";
 const description = view
     ? `${count} ${count === 1 ? "clip" : "clips"} shared on Prop Culture. They are deleted ${remaining} from now.`
@@ -270,6 +286,31 @@ import { formatSize, formatDuration } from "../../../lib/clips/format.js";
                     )}
 
                     <div class="mt-6 flex flex-wrap gap-3">
+                        {!viewer.signedIn ? (
+                            <a
+                                href={`/api/auth/discord/start?next=${encodeURIComponent(`/k/${view.id}`)}`}
+                                class="rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition"
+                            >
+                                Sign in to download all
+                            </a>
+                        ) : (
+                            <button
+                                id="download-all"
+                                type="button"
+                                disabled={toDownload.length === 0}
+                                data-clips={JSON.stringify(
+                                    toDownload.map((clip) => ({
+                                        id: clip.id,
+                                        filename: clip.filename || clipTitle(clip),
+                                    })),
+                                )}
+                                class="rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {toDownload.length === 0
+                                    ? "All downloaded"
+                                    : `Download all (${toDownload.length})`}
+                            </button>
+                        )}
                         <button
                             id="copy"
                             type="button"
@@ -278,6 +319,18 @@ import { formatSize, formatDuration } from "../../../lib/clips/format.js";
                             Copy link
                         </button>
                     </div>
+
+                    <p
+                        id="download-note"
+                        role="status"
+                        class="mt-3 text-sm text-ink-500 dark:text-ink-400"
+                    >
+                        {!viewer.signedIn
+                            ? "Watching needs no account. Downloading does."
+                            : toDownload.length === 0
+                              ? "You have already taken your copy of every clip here."
+                              : `Saves each clip as its own file, ${formatSize(downloadSize)} in total. You can download each clip once.`}
+                    </p>
 
                     <p id="err" class="hidden mt-4 text-sm text-danger-600 dark:text-danger-400" />
 
@@ -349,9 +402,9 @@ import { formatSize, formatDuration } from "../../../lib/clips/format.js";
 
                     <p class="mt-8 text-sm text-ink-500 dark:text-ink-400 max-w-2xl">
                         Clips put here are deleted after {TTL_DAYS} days, link and all.
-                        Anyone with this link can watch every clip in it. Downloading a
-                        clip is a separate thing, on that clip's own page, and it needs a
-                        signed-in club member.
+                        Anyone with this link can watch every clip in it. Downloading
+                        needs a signed-in club member. To take just one clip, open it and
+                        download it from its own page.
                     </p>
                 </div>
             )
@@ -393,6 +446,7 @@ import { formatSize, formatDuration } from "../../../lib/clips/format.js";
 
 <script>
     import { humanRemaining } from "../../../lib/clips/countdown.js";
+    import { BATCH_SIZE, downloadEach } from "../../../lib/clips/download-all.js";
 
     const $ = (id) => document.getElementById(id);
     const remaining = $("remaining");
@@ -418,6 +472,94 @@ import { formatSize, formatDuration } from "../../../lib/clips/format.js";
                 $("err").classList.remove("hidden");
             }
         });
+
+        const button = $("download-all");
+        if (button) {
+            let left = JSON.parse(button.dataset.clips);
+            const names = new Map(left.map((clip) => [clip.id, clip.filename]));
+
+            const ask = (id) =>
+                fetch(`/c/${id}/download`, {
+                    method: "HEAD",
+                    signal: AbortSignal.timeout(15000),
+                }).then(
+                    (res) => res.status,
+                    () => 0,
+                );
+
+            // A link, not a fetch, for the reason the clip page gives: the
+            // browser streams it to disk with its own progress bar.
+            const start = (id) => {
+                const a = document.createElement("a");
+                a.href = `/c/${id}/download`;
+                a.download = names.get(id) || "clip";
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+            };
+
+            const leaving = (event) => event.preventDefault();
+
+            button.addEventListener("click", async () => {
+                const batch = left.slice(0, BATCH_SIZE).map((clip) => clip.id);
+                let started = 0;
+                let skipped = 0;
+                const progress = () =>
+                    (button.textContent = `Starting ${Math.min(started + skipped + 1, batch.length)} of ${batch.length}...`);
+
+                button.disabled = true;
+                $("err").classList.add("hidden");
+                $("download-note").textContent =
+                    "If your browser asks to download several files, allow it. Keep this page open until they have all started.";
+                progress();
+                window.addEventListener("beforeunload", leaving);
+
+                const ended = await downloadEach(batch, {
+                    ask,
+                    start,
+                    wait: () => new Promise((resolve) => setTimeout(resolve, 1000)),
+                    onDone: (id, status) => {
+                        left = left.filter((clip) => clip.id !== id);
+                        if (status === 200) started += 1;
+                        else skipped += 1;
+                        progress();
+                    },
+                });
+                window.removeEventListener("beforeunload", leaving);
+
+                const notes = [];
+                if (started > 0) {
+                    notes.push(
+                        `${started} ${started === 1 ? "download" : "downloads"} started. Let them finish before you close the browser: each clip can be downloaded once.`,
+                    );
+                }
+                if (skipped > 0) {
+                    notes.push(
+                        `Skipped ${skipped} already downloaded or deleted.`,
+                    );
+                }
+                if (left.length > 0 && ended === "done") {
+                    notes.push("When those have finished, press the button for the next ones.");
+                }
+                $("download-note").textContent = notes.join(" ");
+
+                if (ended !== "done") {
+                    $("err").textContent =
+                        ended === "signed-out"
+                            ? "You have been signed out. Reload the page and sign in again."
+                            : ended === "blocked"
+                              ? "Your browser did not start the next download. Allow this site to download several files, then try again. The clips that are left have not been used up."
+                              : "Could not reach the server. Try again in a moment.";
+                    $("err").classList.remove("hidden");
+                }
+
+                button.disabled = left.length === 0;
+                button.textContent =
+                    left.length === 0
+                        ? "All downloaded"
+                        : `Download the other ${left.length}`;
+            });
+        }
 
         // A missing poster is normal, not an error, so swap the image for the
         // card's own placeholder instead of leaving a broken-image icon. Every
