@@ -31,6 +31,7 @@ import {
     isExpired,
     humanRemaining,
 } from "../src/lib/clips/meta.ts";
+import { downloadEach } from "../src/lib/clips/download-all.js";
 
 let checks = 0;
 let failures = 0;
@@ -255,6 +256,58 @@ check("R2 minimum part size is respected", PART_SIZE >= 5 * 1024 * 1024);
 check("part count stays under R2's ceiling", MAX_PARTS <= 10000);
 check("a clip can be at least 15 GB", MAX_CLIP_BYTES >= 15e9);
 check("the retitle guard sits below the clip limit", R2_MAX_PUT_BYTES < MAX_CLIP_BYTES);
+
+/* ---------------------------------------------------------- download all */
+
+console.log("\ndownloading a whole collection");
+
+/**
+ * A server that keeps the ledger and a browser that obeys `blocks`. Records
+ * whether any download was started while the one before it was still unspent.
+ */
+async function runAll(ids, { statuses = {}, blocks = [], slow = 0 } = {}) {
+    const spent = new Set();
+    const started = [];
+    const done = [];
+    let pending = null;
+    let overlapped = false;
+    const ended = await downloadEach(ids, {
+        ask: async (id) => (spent.has(id) ? 403 : (statuses[id] ?? 200)),
+        start: (id) => {
+            if (pending) overlapped = true;
+            started.push(id);
+            pending = { id, waits: slow };
+        },
+        wait: async () => {
+            if (!pending || blocks.includes(pending.id)) return;
+            if (pending.waits-- > 0) return;
+            spent.add(pending.id);
+            pending = null;
+        },
+        onDone: (id, status) => done.push(`${id}:${status}`),
+        tries: 5,
+    });
+    return { ended, started: started.join(), done: done.join(), overlapped };
+}
+
+const all = await runAll(["a", "b", "c"], { slow: 2 });
+eq("every clip is started", all.started, "a,b,c");
+eq("and the run says so", all.ended, "done");
+check("none starts before the last one reached the server", !all.overlapped);
+
+const some = await runAll(["a", "b", "c", "d"], { statuses: { a: 403, b: 410, c: 404 } });
+eq("a taken, expired or deleted clip is skipped, not started", some.started, "d");
+eq("and reported with its reason", some.done, "a:403,b:410,c:404,d:200");
+
+const blocked = await runAll(["a", "b", "c"], { blocks: ["b"] });
+eq("a blocked download stops the run", blocked.ended, "blocked");
+eq("and nothing after it is started", blocked.started, "a,b");
+eq("and it is not counted as taken", blocked.done, "a:200");
+
+const out = await runAll(["a", "b"], { statuses: { a: 401 } });
+eq("a lost session stops before starting anything", `${out.ended}:${out.started}`, "signed-out:");
+const down = await runAll(["a", "b"], { statuses: { a: 0 } });
+eq("so does an unreachable server", `${down.ended}:${down.started}`, "error:");
 
 /* ----------------------------------------------------------------- result */
 
