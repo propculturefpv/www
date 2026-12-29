@@ -14,18 +14,23 @@ export type YouTubeVideo = {
   channelId: string;
 };
 
-/** The club's own channel. Our back catalogue is not what the row is for. */
+/**
+ * Nicholas's personal channel, held to one slot because his back catalogue is
+ * not what the row is for. The club's own channel is a different one, in FEEDS
+ * below, and has no such limit.
+ */
 const OUR_CHANNEL_ID = "UCRg-cd0XZe9FMVr_3DKGXEw";
 
 /**
  * Feeds that fill "Recent Flights", as query strings for YouTube's Atom feed.
  *
- * Our own videos come in by playlist, so the channel keeps a say in what the
- * site shows. A club member's channel comes in whole: everything they post is
+ * The club's channel comes in whole. Nicholas's own videos come in by playlist,
+ * so that channel keeps a say in what the site shows. A club member's channel comes in whole: everything they post is
  * club flying, and asking them to keep a playlist tidy on our behalf is not a
  * thing that would keep happening.
  */
 const FEEDS = [
+  "channel_id=UCyOHU-8nEZYYM69x9EuvRTg", // Prop Culture FPV, the club
   "playlist_id=PLEkOaEkMOS02QiOOQ9rVAmsku1cP5mefu", // Flight Club Reviews
   "playlist_id=PLEkOaEkMOS03EG0PQ8oEJD1MMeN0RjV56", // Freestyle
   "channel_id=UCt2Clt_--5h7PXCq6Q9cCYg", // Guerrilla FPV
@@ -187,7 +192,7 @@ function isShort(id: string): Promise<boolean> {
 
 /**
  * The row itself: up to `limit` videos, newest first, no Shorts, and at most
- * one of our own.
+ * one from OUR_CHANNEL_ID.
  *
  * Both rules are applied in the same pass because they interact. Our newest
  * video might be a Short, and deciding "this is our one" before knowing that
@@ -195,7 +200,7 @@ function isShort(id: string): Promise<boolean> {
  * off its own front page for no reason.
  *
  * Shorts are checked a page at a time rather than all at once. The pool is
- * every video in four feeds, and the row is usually settled by the first
+ * every video in every feed, and the row is usually settled by the first
  * handful.
  */
 async function pickRow(
