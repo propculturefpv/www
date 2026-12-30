@@ -16,6 +16,7 @@ import { renderInline } from "../lib/markdown";
 export const prerender = false;
 import { heroLoop } from "../data/footage";
 import { home } from "../data/home";
+import { projects } from "../data/projects";
 import { reactions } from "../data/reactions";
 
 /**
@@ -32,7 +33,7 @@ import { reactions } from "../data/reactions";
  *
  * Section order is an argument, so a note on it. Hero, then what people said
  * about it, then the mission, then the invitation to somebody who has never
- * flown, then the next session, then the footage, then the way in. The
+ * flown, then the next session, then the footage, then what we are building, then the way in. The
  * newcomer band sits above the YouTube grid on purpose: a first time visitor
  * who scrolls past a wall of videos has been shown what we do and never told
  * that they could do it too.
@@ -83,7 +84,8 @@ const showEvents = upcomingEvents.length > 0;
 const showVideos = videos.length > 0;
 const eventsBand = BAND[0];
 const flightsBand = BAND[Number(showEvents) % 2];
-const joinBand = BAND[(Number(showEvents) + Number(showVideos)) % 2];
+const projectsBand = BAND[(Number(showEvents) + Number(showVideos)) % 2];
+const joinBand = BAND[(Number(showEvents) + Number(showVideos) + 1) % 2];
 
 // Shorter than the one on /events, but pinned to the same zone: this page also
 // renders on Workers, where the runtime timezone is UTC.
@@ -612,6 +614,58 @@ const DISCORD = "https://discord.gg/tNTTPzkrra";
             </section>
         )
     }
+
+    {/* Small on purpose: the picture, a sentence and a link. `/projects` and
+    each project's own site say the rest. */}
+    <section class:list={[projectsBand, "py-16"]}>
+        <div class="max-w-7xl mx-auto px-6">
+            <div
+                class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8"
+            >
+                <div>
+                    <h2 class="text-3xl md:text-4xl font-bold">
+                        {home.projects.heading}
+                    </h2>
+                    <p class="mt-2 text-ink-600 dark:text-ink-400">
+                        {home.projects.lede}
+                    </p>
+                </div>
+                <a
+                    href="/projects"
+                    class="text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 font-semibold"
+                >
+                    More about them →
+                </a>
+            </div>
+            <div class="grid gap-8 lg:grid-cols-2">
+                {
+                    projects.map((project) => (
+                        <a
+                            href={project.url}
+                            class="group grid overflow-hidden rounded-2xl bg-ink-50 dark:bg-ink-950 ring-1 ring-ink-200 dark:ring-ink-800 hover:ring-rust-500/50 transition sm:grid-cols-[13rem_1fr]"
+                        >
+                            <img
+                                src={project.image.src}
+                                width={project.image.width}
+                                height={project.image.height}
+                                alt=""
+                                loading="lazy"
+                                class="h-44 w-full object-cover sm:h-full"
+                            />
+                            <div class="p-6">
+                                <h3 class="text-xl font-semibold group-hover:text-rust-600 dark:group-hover:text-rust-400 transition">
+                                    {project.name}
+                                </h3>
+                                <p class="mt-2 text-ink-600 dark:text-ink-400">
+                                    {project.tagline}
+                                </p>
+                            </div>
+                        </a>
+                    ))
+                }
+            </div>
+        </div>
+    </section>
 
     <section class:list={[joinBand, "py-20"]}>
         <div class="max-w-3xl mx-auto px-6 text-center">
