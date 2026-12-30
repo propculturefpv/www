@@ -107,6 +107,12 @@ export const home = {
     lede: "What the crew has been putting up lately, from their own channels.",
   },
 
+  /** The band over the two project cards, whose words are in `projects.ts`. Draft. */
+  projects: {
+    heading: "What We're Building",
+    lede: "Things we wanted in our own goggles, so we're making them.",
+  },
+
   /** The closing invitation. Draft. */
   join: {
     heading: "Come Fly With Us",

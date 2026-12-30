@@ -1,0 +1,87 @@
+---
+import Layout from "../components/Layout.astro";
+import { projects } from "../data/projects";
+
+const description =
+    "What Prop Culture is building: HD Hero, firmware for the HDZero Goggles 2, and Slate, which puts your camera's status in your goggles.";
+
+const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: "Prop Culture projects",
+    description,
+    itemListElement: projects.map((project, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        name: project.name,
+        description: project.tagline,
+        url: project.url,
+    })),
+};
+---
+
+<Layout title="Projects" description={description}>
+    <script
+        type="application/ld+json"
+        slot="structured-data"
+        set:html={JSON.stringify(structuredData)}
+    />
+
+    <section class="bg-ink-900 text-white">
+        <div class="max-w-6xl mx-auto px-6 py-20">
+            <h1
+                class="text-4xl md:text-5xl xl:text-6xl font-bold leading-tight"
+            >
+                Projects
+            </h1>
+            <p class="mt-6 max-w-3xl text-lg text-ink-300">
+                Fly enough and you start a list of things you wish your gear
+                did. These are the ones we stopped wishing for and started
+                building.
+            </p>
+        </div>
+    </section>
+
+    {
+        projects.map((project, i) => (
+            <section
+                id={project.slug}
+                class:list={[
+                    "scroll-mt-24 py-20",
+                    i % 2 === 0
+                        ? "bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100"
+                        : "bg-white text-ink-900 dark:bg-ink-900 dark:text-ink-100",
+                ]}
+            >
+                <div class="max-w-6xl mx-auto px-6 grid gap-10 lg:grid-cols-2 lg:items-center">
+                    <img
+                        src={project.image.src}
+                        width={project.image.width}
+                        height={project.image.height}
+                        alt={project.image.alt}
+                        class:list={[
+                            "w-full h-auto rounded-2xl ring-1 ring-ink-200 dark:ring-ink-800",
+                            i % 2 === 1 && "lg:order-last",
+                        ]}
+                    />
+                    <div>
+                        <h2 class="text-3xl md:text-4xl font-bold">
+                            {project.name}
+                        </h2>
+                        {project.body.map((p) => (
+                            <p class="mt-4 text-lg text-ink-600 dark:text-ink-400">
+                                {p}
+                            </p>
+                        ))}
+                        <a
+                            href={project.url}
+                            class="mt-8 inline-flex items-center justify-center px-6 py-3 rounded-full bg-rust-500 hover:bg-rust-600 text-white font-semibold font-display uppercase tracking-[0.08em] text-sm transition"
+                        >
+                            {project.cta}
+                        </a>
+                    </div>
+                </div>
+            </section>
+        ))
+    }
+</Layout>
