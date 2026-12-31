@@ -1,0 +1,65 @@
+---
+import { env } from "cloudflare:workers";
+import Layout from "../../components/Layout.astro";
+import { isShortSlug } from "../../lib/short/short";
+import { followShort } from "../../lib/short/store";
+
+export const prerender = false;
+
+/**
+ * A short link. It sends the visitor on, or says that it is over.
+ *
+ * 302 and `no-store`, because the destination can be changed and the link can
+ * end, and a browser that remembered a 301 would never ask again. The
+ * destination is not told where the visitor came from: the short address may
+ * be one that was only sent to one person.
+ *
+ * One page for "expired" and "never existed", so trying names tells a stranger
+ * nothing.
+ */
+const slug = (Astro.params.slug ?? "").toLowerCase();
+const target = env?.DB && isShortSlug(slug) ? await followShort(env.DB, slug) : null;
+if (target) {
+    return new Response(null, {
+        status: 302,
+        headers: {
+            location: target,
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-robots-tag": "noindex, nofollow",
+        },
+    });
+}
+Astro.response.status = 404;
+Astro.response.headers.set("cache-control", "no-store");
+---
+
+<Layout
+    title="This Link Is Over"
+    description="A short link that has expired or was never here."
+    noindex
+>
+    <section class="bg-ink-900 text-white">
+        <div class="mx-auto max-w-4xl px-6 py-20">
+            <h1
+                class="text-4xl font-bold leading-tight md:text-5xl xl:text-6xl"
+            >
+                This Link Is Over.
+            </h1>
+            <div class="mt-6 space-y-4 text-lg text-ink-300">
+                <p>
+                    Some of our links only last a few days, and this one has
+                    either expired or has a typo in it. Ask whoever sent it to
+                    you, and they can turn it back on.
+                </p>
+                <p>
+                    Not sure who that was? Ask in <a
+                        href="https://discord.gg/tNTTPzkrra"
+                        class="text-rust-400 underline underline-offset-4 hover:text-rust-300"
+                        >Discord</a
+                    > and we'll help you find what you were after.
+                </p>
+            </div>
+        </div>
+    </section>
+</Layout>

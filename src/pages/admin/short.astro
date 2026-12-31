@@ -1,0 +1,106 @@
+---
+import AdminShell from "../../components/AdminShell.astro";
+import ShortLinkForm from "../../components/ShortLinkForm.astro";
+import { adminRefusal, checkAdmin } from "../../lib/admin/config";
+import { ago, day } from "../../lib/admin/format";
+import { linkHost } from "../../lib/links/format";
+import { SHORT_ROOT } from "../../lib/short/config";
+import { endsAt, isOver } from "../../lib/short/short";
+import { listShorts } from "../../lib/short/store";
+
+export const prerender = false;
+
+const gate = await checkAdmin(Astro.request);
+if (gate.state !== "admin") return adminRefusal(gate, Astro.url.pathname);
+
+const now = Date.now();
+const shorts = await listShorts(gate.env.db);
+
+const cell = "px-3 py-2 align-top";
+const head =
+    "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-500 dark:text-ink-400";
+---
+
+<AdminShell
+    active="short"
+    title="Short links"
+    blurb="A short address to send somebody, in place of a long one. No page on the site lists them."
+>
+    <section>
+        <h2 class="text-xl font-bold text-ink-900 dark:text-ink-100">
+            Make a short link
+        </h2>
+        <div class="mt-6">
+            <ShortLinkForm short={null} />
+        </div>
+    </section>
+
+    <section class="mt-14 border-t border-ink-200 dark:border-ink-800 pt-10">
+        <h2 class="text-xl font-bold text-ink-900 dark:text-ink-100">
+            Links ({shorts.length})
+        </h2>
+        {
+            shorts.length === 0 ? (
+                <p class="mt-2 text-sm text-ink-600 dark:text-ink-300">
+                    None yet.
+                </p>
+            ) : (
+                <>
+                    <div class="mt-4 overflow-x-auto border border-ink-200 dark:border-ink-800">
+                        <table class="w-full min-w-[42rem] border-collapse text-sm">
+                            <thead>
+                                <tr class="bg-ink-100 dark:bg-ink-900">
+                                    <th class={head}>Link</th>
+                                    <th class={head}>Goes to</th>
+                                    <th class={head}>Ends</th>
+                                    <th class={head}>Opened</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {shorts.map((short) => {
+                                    const end = endsAt(short);
+                                    return (
+                                        <tr class="border-t border-ink-200 odd:bg-white even:bg-ink-50 dark:border-ink-800 dark:odd:bg-ink-950 dark:even:bg-ink-900">
+                                            <td class={cell}>
+                                                <a
+                                                    href={`/admin/short/${short.slug}`}
+                                                    class="font-mono font-semibold text-rust-600 hover:text-rust-700 dark:text-rust-400 dark:hover:text-rust-300"
+                                                >
+                                                    {SHORT_ROOT}/{short.slug}
+                                                </a>
+                                                {short.note && (
+                                                    <span class="block text-xs text-ink-500 dark:text-ink-400">
+                                                        {short.note}
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td class={`${cell} font-mono text-xs break-all`}>
+                                                {linkHost(short.url)}
+                                            </td>
+                                            <td class={cell}>
+                                                {end === null ? (
+                                                    "never"
+                                                ) : isOver(short, now) ? (
+                                                    <strong class="text-danger-700 dark:text-danger-300">
+                                                        ended {day(end)}
+                                                    </strong>
+                                                ) : (
+                                                    ago(end, now)
+                                                )}
+                                            </td>
+                                            <td class={cell}>{short.opened}</td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="mt-2 text-sm text-ink-500 dark:text-ink-400">
+                        Discord and other apps open a link to preview it, and
+                        that counts too.
+                    </p>
+                </>
+            )
+        }
+    </section>
+</AdminShell>
