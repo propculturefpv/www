@@ -1,0 +1,176 @@
+---
+import { stamp } from "../lib/admin/format";
+import {
+    MAX_SHORT_NOTE,
+    MAX_SHORT_SLUG,
+    MAX_SHORT_URL,
+    SHORT_DAYS,
+    SHORT_ROOT,
+} from "../lib/short/config";
+import type { ShortRecord } from "../lib/short/store";
+
+/** The short link form: null makes one, a record edits it. */
+interface Props {
+    short: ShortRecord | null;
+}
+
+const { short } = Astro.props;
+
+const field =
+    "mt-2 w-full rounded border border-ink-300 dark:border-ink-600 bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 px-3 py-2 outline-none focus:border-rust-500 dark:focus:border-rust-400 disabled:opacity-50";
+const label = "block font-semibold text-ink-900 dark:text-ink-100";
+const hint = "mt-2 text-sm text-ink-500 dark:text-ink-400";
+---
+
+<form
+    id="short-form"
+    class="max-w-2xl"
+    data-endpoint={short ? `/api/short/${short.slug}` : "/api/short"}
+    data-method={short ? "PUT" : "POST"}
+>
+    <div>
+        <label for="sh-url" class={label}>Where it goes</label>
+        <input
+            id="sh-url"
+            type="url"
+            required
+            maxlength={MAX_SHORT_URL}
+            value={short?.url ?? ""}
+            placeholder="https://"
+            class={field}
+        />
+        <p class={hint}>
+            A signed storage link is fine. The short link ends when it does,
+            and pasting a fresh one here turns the same address back on.
+        </p>
+    </div>
+
+    {
+        !short && (
+            <div class="mt-6">
+                <label for="sh-slug" class={label}>Short name</label>
+                <div class="mt-2 flex items-center gap-2">
+                    <span class="font-mono text-sm text-ink-500 dark:text-ink-400">
+                        {SHORT_ROOT}/
+                    </span>
+                    <input
+                        id="sh-slug"
+                        type="text"
+                        maxlength={MAX_SHORT_SLUG}
+                        autocapitalize="none"
+                        autocomplete="off"
+                        placeholder="leave empty for a random one"
+                        class={field.replace("mt-2 ", "")}
+                    />
+                </div>
+                <p class={hint}>
+                    Leave it empty when only one person should have it. Anybody
+                    can guess a name like "bench-day", and nobody has to sign in.
+                </p>
+            </div>
+        )
+    }
+
+    <div class="mt-6 grid gap-6 sm:grid-cols-2">
+        <div>
+            <label for="sh-days" class={label}>How long it lasts</label>
+            <select id="sh-days" class={field}>
+                {
+                    short?.expiresAt && (
+                        <option value="keep" selected>
+                            Until {stamp(short.expiresAt)}
+                        </option>
+                    )
+                }
+                <option value="">As long as the address works</option>
+                {
+                    SHORT_DAYS.map((days) => (
+                        <option value={days}>
+                            {days === 1 ? "1 day" : `${days} days`} from now
+                        </option>
+                    ))
+                }
+            </select>
+        </div>
+        <div>
+            <label for="sh-note" class={label}>What it is for</label>
+            <input
+                id="sh-note"
+                type="text"
+                maxlength={MAX_SHORT_NOTE}
+                value={short?.note ?? ""}
+                placeholder="Only admins see this"
+                class={field}
+            />
+        </div>
+    </div>
+
+    <div class="mt-8">
+        <button
+            id="sh-save"
+            type="submit"
+            class="rounded bg-rust-600 hover:bg-rust-700 text-white font-semibold px-5 py-2.5 transition cursor-pointer disabled:opacity-50"
+        >
+            {short ? "Save changes" : "Make the link"}
+        </button>
+        <span
+            id="sh-result"
+            role="status"
+            class="ml-3 text-sm text-ink-600 dark:text-ink-300"></span>
+        <p
+            id="sh-error"
+            role="alert"
+            class="hidden mt-4 rounded border border-danger-300 dark:border-danger-900 bg-danger-50 dark:bg-danger-950 px-4 py-3 text-danger-700 dark:text-danger-300"
+        >
+        </p>
+    </div>
+</form>
+
+<script>
+    const form = document.getElementById("short-form") as HTMLFormElement | null;
+    if (form) {
+        const save = document.getElementById("sh-save") as HTMLButtonElement;
+        const result = document.getElementById("sh-result") as HTMLElement;
+        const error = document.getElementById("sh-error") as HTMLElement;
+        const value = (id: string): string =>
+            (document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null)?.value ?? "";
+
+        const failed = (message: string) => {
+            result.textContent = "";
+            error.textContent = message;
+            error.classList.remove("hidden");
+        };
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            error.classList.add("hidden");
+            save.disabled = true;
+            result.textContent = "Saving...";
+            try {
+                const res = await fetch(form.dataset.endpoint!, {
+                    method: form.dataset.method,
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({
+                        url: value("sh-url"),
+                        slug: value("sh-slug"),
+                        days: value("sh-days"),
+                        note: value("sh-note"),
+                    }),
+                });
+                const body = (await res.json()) as { error?: string; short?: { slug: string } };
+                if (!res.ok || !body.short) {
+                    failed(body.error ?? "That did not save. Try again in a moment.");
+                } else if (form.dataset.method === "POST") {
+                    // The new link's own page has the address to copy on it.
+                    window.location.href = `/admin/short/${body.short.slug}`;
+                } else {
+                    window.location.reload();
+                }
+            } catch {
+                failed("That did not save. Check your connection and try again.");
+            } finally {
+                save.disabled = false;
+            }
+        });
+    }
+</script>

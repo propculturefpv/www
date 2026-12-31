@@ -25,6 +25,7 @@
 		"check:events": "node scripts/check-events.mjs",
 		"check:weather": "node scripts/check-weather.mjs",
 		"check:links": "node scripts/check-links.mjs",
+		"check:short": "node scripts/check-short.mjs",
 		"check:signal": "node scripts/check-signal.mjs",
 		"check:bind-phrase": "lua scripts/check-bind-phrase.lua",
 		"check:dshot": "node scripts/check-dshot.mjs",

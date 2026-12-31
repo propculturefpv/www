@@ -32,6 +32,7 @@ export const ADMIN_SECTIONS = [
   { slug: "members", title: "Members", blurb: "Everyone who has signed in, and what they have up." },
   { slug: "events", title: "Events", blurb: "The calendar, and what is missing from it." },
   { slug: "links", title: "Links", blurb: "The friends, shops and references on /links." },
+  { slug: "short", title: "Short links", blurb: "Short addresses that send somebody on to a long one." },
   { slug: "invites", title: "Invites", blurb: "Live Discord invites, and the kill switch." },
   { slug: "clips", title: "Clips", blurb: "What is in the bucket and when it expires." },
   { slug: "pilots", title: "Pilots", blurb: "Listed profiles and the links on them." },
