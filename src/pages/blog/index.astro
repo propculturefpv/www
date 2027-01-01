@@ -1,6 +1,7 @@
 ---
 import Layout from "../../components/Layout.astro";
-import { postDate, posts } from "../../data/posts";
+import PostList from "../../components/blog/PostList.astro";
+import { posts } from "../../data/posts";
 
 const description =
     "What Prop Culture is building, breaking and figuring out, told by the people doing it.";
@@ -16,28 +17,5 @@ const description =
         </div>
     </section>
 
-    <section class="bg-ink-50 dark:bg-ink-950 py-20">
-        <ul class="max-w-4xl mx-auto px-6 space-y-6">
-            {
-                posts.map((post) => (
-                    <li>
-                        <a
-                            href={`/blog/${post.slug}`}
-                            class="group block rounded-2xl bg-white dark:bg-ink-900 ring-1 ring-ink-200 dark:ring-ink-800 p-6 hover:ring-rust-500 transition"
-                        >
-                            <p class="text-sm text-ink-500 dark:text-ink-400">
-                                {postDate(post.date)}
-                            </p>
-                            <h2 class="mt-2 text-2xl font-bold text-ink-900 dark:text-ink-100 group-hover:text-rust-600 dark:group-hover:text-rust-400">
-                                {post.title}
-                            </h2>
-                            <p class="mt-2 text-ink-700 dark:text-ink-300">
-                                {post.summary}
-                            </p>
-                        </a>
-                    </li>
-                ))
-            }
-        </ul>
-    </section>
+    <PostList posts={posts} />
 </Layout>
