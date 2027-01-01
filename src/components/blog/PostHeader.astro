@@ -1,0 +1,52 @@
+---
+import { crew } from "../../data/crew";
+import { categories, postDate, type Post } from "../../data/posts";
+
+/** The top of a post: title, who wrote it, when, and its categories. */
+interface Props {
+    post: Post;
+}
+const { post } = Astro.props;
+const photo = crew.find((c) => c.name === post.author)?.photo;
+---
+
+<section class="bg-ink-900 text-white">
+    <div class="max-w-3xl mx-auto px-6 py-20">
+        <h1 class="text-4xl md:text-5xl xl:text-6xl font-bold leading-tight">
+            {post.title}
+        </h1>
+        <div class="mt-8 flex items-center gap-4">
+            {
+                photo && (
+                    <img
+                        src={photo}
+                        alt=""
+                        width="56"
+                        height="56"
+                        class="h-14 w-14 rounded-full object-cover"
+                    />
+                )
+            }
+            <div>
+                <p class="text-lg font-semibold">By {post.author}</p>
+                <time datetime={post.date} class="text-ink-300">
+                    {postDate(post.date)}
+                </time>
+            </div>
+        </div>
+        <ul class="mt-6 flex flex-wrap gap-3" aria-label="Categories">
+            {
+                post.categories.map((c) => (
+                    <li>
+                        <a
+                            href={`/blog/category/${c}`}
+                            class="inline-block rounded-full px-4 py-1.5 text-sm font-semibold text-ink-100 ring-1 ring-ink-600 hover:ring-rust-500 transition"
+                        >
+                            {categories[c]}
+                        </a>
+                    </li>
+                ))
+            }
+        </ul>
+    </div>
+</section>

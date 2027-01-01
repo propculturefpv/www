@@ -4,8 +4,21 @@
  * Each post is its own page in `src/pages/blog/`, the same arrangement as the
  * /learn articles. This list is what the index needs to point at them, so list
  * only what is published.
+ *
+ * A post's address is its date and a short name, `/blog/2026/12/31/introducing-hd-hero`,
+ * and the file in `src/pages/blog/` has the same path. If an address ever
+ * changes, add the old one to `redirects` in `astro.config.mjs`.
  */
+export const categories = {
+    firmware: "Firmware",
+    goggles: "Goggles",
+    "open-source": "Open Source",
+} as const;
+
+export type Category = keyof typeof categories;
+
 export interface Post {
+    /** The date, then a short name. Also the path of the page file. */
     slug: string;
     title: string;
     /** One or two sentences, for the card and the page's meta description. */
@@ -13,16 +26,19 @@ export interface Post {
     /** The day it went up, as YYYY-MM-DD. */
     date: string;
     author: string;
+    /** Shown on `/blog/category/<key>`, which exists for any category in use. */
+    categories: Category[];
 }
 
 export const posts: Post[] = [
     {
-        slug: "hd-hero",
-        title: "Why I Built HD Hero",
+        slug: "2026/12/31/introducing-hd-hero",
+        title: "Introducing HD Hero",
         summary:
-            "I'm an engineer who fell for FPV and got tired of fighting my goggles. Here's how a torn recording turned into firmware for everybody.",
+            "People love the HDZero goggles, but the software hasn't kept up with the hardware. HD Hero is open firmware that sets out to change that.",
         date: "2026-12-31",
         author: "Nicholas Young",
+        categories: ["firmware", "goggles", "open-source"],
     },
 ];
 

@@ -1,12 +1,13 @@
 ---
-import Layout from "../../components/Layout.astro";
-import { postDate, posts } from "../../data/posts";
+import Layout from "../../../../../components/Layout.astro";
+import PostHeader from "../../../../../components/blog/PostHeader.astro";
+import { categories, posts } from "../../../../../data/posts";
 
 /**
  * The HD Hero announcement, in Nicholas's own voice: told out loud, cleaned up,
  * and approved by him. Don't reword it without asking.
  */
-const post = posts.find((p) => p.slug === "hd-hero")!;
+const post = posts.find((p) => p.slug === "2026/12/31/introducing-hd-hero")!;
 
 const h2 =
     "pt-10 text-2xl md:text-3xl font-bold text-ink-900 dark:text-ink-100";
@@ -19,6 +20,7 @@ const structuredData = {
     headline: post.title,
     description: post.summary,
     datePublished: post.date,
+    articleSection: post.categories.map((c) => categories[c]),
     author: { "@type": "Person", name: post.author },
     publisher: { "@type": "Organization", name: "Prop Culture Flight Club" },
 };
@@ -31,24 +33,18 @@ const structuredData = {
         set:html={JSON.stringify(structuredData)}
     />
 
-    <section class="bg-ink-900 text-white">
-        <div class="max-w-3xl mx-auto px-6 py-20">
-            <h1 class="text-4xl md:text-5xl xl:text-6xl font-bold leading-tight">
-                {post.title}
-            </h1>
-            <p class="mt-6 text-lg text-ink-300">
-                By {post.author}, {postDate(post.date)}
-            </p>
-        </div>
-    </section>
+    <PostHeader post={post} />
 
     <article class="bg-ink-50 dark:bg-ink-950 py-16 md:py-20">
         <div class="max-w-3xl mx-auto px-6 space-y-5 text-lg text-ink-700 dark:text-ink-300">
             <p>
+                People love the HDZero goggles, and it's easy to see why. One pair flies HDZero and analog, records what you see, and gives you a picture you can race on. The hardware is great. The software just hasn't kept up: bugs hang around, and fixes that already exist don't make it to your goggles.
+            </p>
+            <p>
                 I'm an engineer, and I love flying FPV. What I don't love is landing from a great flight and finding out my goggles ruined the recording.
             </p>
             <p>
-                That's where HD Hero started. It's open firmware for the HDZero Goggles 2 and Box Pro, it's free, and it's in beta right now. It runs from an SD card, so you can try it without flashing anything.
+                So I'd like to introduce HD Hero. It's open firmware for the HDZero Goggles 2 and Box Pro, it's free, and it's in beta right now. It runs from an SD card, so you can try it without flashing anything.
             </p>
 
             <img

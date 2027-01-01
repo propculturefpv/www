@@ -85,6 +85,8 @@ export default defineConfig({
   compressHTML: true,
   site,
   fonts,
+  // The first post went out a day before addresses had dates in them.
+  redirects: { "/blog/hd-hero": "/blog/2026/12/31/introducing-hd-hero/" },
   adapter: cloudflare({ imageService: "compile" }),
   integrations: [sitemap({ filter: sitemapFilter }), alpine()],
   vite: {
