@@ -1,0 +1,210 @@
+---
+import Layout from "../../components/Layout.astro";
+import { postDate, posts } from "../../data/posts";
+
+/**
+ * The HD Hero announcement, in Nicholas's own voice: told out loud, cleaned up,
+ * and approved by him. Don't reword it without asking.
+ */
+const post = posts.find((p) => p.slug === "hd-hero")!;
+
+const h2 =
+    "pt-10 text-2xl md:text-3xl font-bold text-ink-900 dark:text-ink-100";
+const link =
+    "font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4";
+
+const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: post.title,
+    description: post.summary,
+    datePublished: post.date,
+    author: { "@type": "Person", name: post.author },
+    publisher: { "@type": "Organization", name: "Prop Culture Flight Club" },
+};
+---
+
+<Layout title={post.title} description={post.summary} image="/projects/hd-hero.webp">
+    <script
+        type="application/ld+json"
+        slot="structured-data"
+        set:html={JSON.stringify(structuredData)}
+    />
+
+    <section class="bg-ink-900 text-white">
+        <div class="max-w-3xl mx-auto px-6 py-20">
+            <h1 class="text-4xl md:text-5xl xl:text-6xl font-bold leading-tight">
+                {post.title}
+            </h1>
+            <p class="mt-6 text-lg text-ink-300">
+                By {post.author}, {postDate(post.date)}
+            </p>
+        </div>
+    </section>
+
+    <article class="bg-ink-50 dark:bg-ink-950 py-16 md:py-20">
+        <div class="max-w-3xl mx-auto px-6 space-y-5 text-lg text-ink-700 dark:text-ink-300">
+            <p>
+                I'm an engineer, and I love flying FPV. What I don't love is landing from a great flight and finding out my goggles ruined the recording.
+            </p>
+            <p>
+                That's where HD Hero started. It's open firmware for the HDZero Goggles 2 and Box Pro, it's free, and it's in beta right now. It runs from an SD card, so you can try it without flashing anything.
+            </p>
+
+            <img
+                src="/projects/hd-hero.webp"
+                width="1440"
+                height="810"
+                alt="HD Hero's Spectrum page in the goggles, showing which race channels are in use and which are clear"
+                class="w-full h-auto rounded-xl"
+            />
+
+            <h2 class={h2}>It Started with a Torn Recording</h2>
+            <p>
+                I bought the goggles and flew nothing but analog for a couple of weeks. Then my HDZero video transmitters showed up, the Freestyle V2 and a couple of the AIOs, and I was really excited. They're fun little VTXs. But anytime the signal got weak, the recording would start to tear.
+            </p>
+            <p>
+                I'm a YouTuber, and I want to publish what I fly, so that wasn't something I could shrug off. I tracked it down, and it turned out HDZero already had a fix sitting in their code. They just hadn't released it. So I built the firmware myself and{" "}<a href="https://secretfader.com/blog/hdzero-goggle2-dvr-scrolling-fix" class={link}>put it up for everybody</a>.
+            </p>
+
+            <h2 class={h2}>Then It Was the SD Card</h2>
+            <p>
+                Every time I formatted a card in the goggles, I had to go repair it on my Mac. The goggles would make it FAT32 but leave it marked as something else, so the Mac wouldn't open it. And it was the same story: the community had already fixed it, and the fix never made it into HDZero's firmware.
+            </p>
+            <p>
+                That's when I saw that it wasn't one bug. It was how the software was being managed, and I was tired of it. HDZero the software company never seemed to keep up with HDZero the hardware company. They wanted the benefits of open source, and I don't think they understood that it meant being an active contributor, too.
+            </p>
+
+            <h2 class={h2}>The Community Was Already Doing the Work</h2>
+            <p>
+                This isn't a story about sticking it to HDZero. It's about pilots who stepped up and did the work that wasn't getting done. Justin Ripley and the{" "}<a href="https://github.com/LVTY-AI/hdzero-goggle" class={link}>Ripples</a>{" "}crew were fixing these goggles long before HD Hero, and HD Hero stands on what they built.
+            </p>
+            <p>
+                So it's hard to watch HDZero push back on people building open source receivers. It feels disingenuous to me, because the community is who's been carrying the load.
+            </p>
+
+            <h2 class={h2}>Why I Stopped Fixing One Thing at a Time</h2>
+            <p>
+                For a while I had a tearing fix over here and a spectrum analyzer over there, and I was keeping the analyzer to myself. But nobody needs a pile of separate fixes. What pilots need is what we should've had in the first place: proper firmware, with all of it in one place, that somebody's looking after. That's what I'm doing now.
+            </p>
+            <p>
+                On my first flight with it, the goggles came up faster, I didn't have to start the recording myself, and I picked a cleaner channel than I ever had in my neighborhood, because I could finally <em>see</em> which ones were busy.
+            </p>
+
+            <h2 class={h2}>What's New on Top of Ripples</h2>
+            <p>
+                HD Hero starts from Ripples 1.2.3, which was already a big step up from stock. Here's what we've added:
+            </p>
+            <ul class="list-disc space-y-3 pl-6">
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">A new menu:</strong>{" "}
+                    one design on all 21 pages, with large type, and amber only ever shows where your dial is.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Spectrum:</strong>{" "}
+                    a sweep of the 5.8 GHz band that marks each channel In use, Near or Clear.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Recording that recovers:</strong>{" "}
+                    if it stops on its own, the goggles try again after one, three and ten seconds, and tell you there's a gap.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Telemetry beside the clip:</strong>{" "}
+                    your flight controller's OSD, saved as a subtitle file.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">A low battery warning you can silence:</strong>{" "}
+                    one click quiets it, and it comes back at the critical level.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">A heads-up before the display sleeps:</strong>{" "}
+                    15 seconds' notice, so the screen doesn't just go dark on you.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Quicker startup:</strong>{" "}
+                    the goggles get more ready at the same time, and don't wait for the recorder before they open your video.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">New icons:</strong>{" "}
+                    drawn from scratch for the goggles' own OSD, along with our own startup screen.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Your own Wi-Fi password:</strong>{" "}
+                    each pair gets a different one in place of the one they all shipped with, and remote login over SSH is off until you turn it on.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Updates that check themselves:</strong>{" "}
+                    if you build and flash it, the package is checked before anything's erased, and what's written to the radio and video chips gets read back.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">A smoother live stream:</strong>{" "}
+                    rewritten so a lost Wi-Fi packet costs less, and viewers stay connected when the recorder restarts.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">A new foundation:</strong>{" "}
+                    we rewrote our side of the firmware in Rust: the app, the recorder and the live stream.
+                </li>
+            </ul>
+
+            <h2 class={h2}>What We Patched</h2>
+            <p>
+                We also went through the code we all inherited and fixed what we found:
+            </p>
+            <ul class="list-disc space-y-3 pl-6">
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Recording:</strong>{" "}
+                    a crashed recorder starts again, a card that quits saving gets noticed, and recording picks back up when the card does.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">SD card:</strong>{" "}
+                    automatic repair never touches a card that's still in use.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">OSD:</strong>{" "}
+                    a bad packet from a video transmitter can't scribble over the goggles' memory, old characters don't come back when the video size changes, and a damaged font on the card gets skipped.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Head tracker:</strong>{" "}
+                    calibrating doesn't throw your view off to the side anymore.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">ExpressLRS:</strong>{" "}
+                    turning the backpack off can't freeze the goggles.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Updates:</strong>{" "}
+                    a hidden dialog can't start a flash by accident, and the ESP32 update tells you how it went.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Wi-Fi:</strong>{" "}
+                    your DNS server and channel get used, changes you didn't apply are dropped, and two pairs on one network don't fight over the same address.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Playback:</strong>{" "}
+                    a clip that won't open doesn't hang the player, and odd file names can't cause trouble.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Menu:</strong>{" "}
+                    fixes for a few cut-off notes, a text that ran past its space, and a notice that came back after you closed it.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Analog:</strong>{" "}
+                    the L band shows the frequency it's really tuned to.
+                </li>
+            </ul>
+            <p>
+                That's the short version. Every change is{" "}<a href="https://github.com/propculturefpv/hdhero/commits/main" class={link}>in the history</a>, one at a time, with the reason for it.
+            </p>
+
+            <h2 class={h2}>What's Left</h2>
+            <p>
+                It isn't all solved. HDZero's video chip runs on closed code that I can't fully take apart, and that's still the most frustrating part. But there's a lot of room to work around it, and I'm not done.
+            </p>
+
+            <h2 class={h2}>Come Fly It</h2>
+            <p>
+                If you've got Goggles 2 or a Box Pro and a spare SD card, the{" "}<a href="https://hdhero.propculturefpv.com/guide/" class={link}>HD Hero guide</a>{" "}takes you from the download to race day. Our{" "}<a href="https://github.com/propculturefpv/hdhero" class={link}>source is there</a>{" "}too, if you want to see how it works. Then come tell me how it flew in{" "}<a href="https://discord.gg/tNTTPzkrra" class={link}>Discord</a>, because that's where the next version starts.
+            </p>
+        </div>
+    </article>
+</Layout>
