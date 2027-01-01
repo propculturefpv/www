@@ -22,9 +22,9 @@ export const projects: Project[] = [
         slug: "hd-hero",
         name: "HD Hero",
         tagline:
-            "New firmware for the HDZero Goggles 2, with a menu you can read and a look at who's already on the air. It's in beta, and you can try it from an SD card.",
+            "New firmware for the HDZero Goggles 2 and Box Pro, with a menu you can read and a look at who's already on the air. It's in beta, and you can try it from an SD card.",
         body: [
-            "You look through your goggles the whole flight, so they should be ready when you are, work every time, and never make you hunt for a setting. HD Hero is unofficial firmware for the HDZero Goggles 2 that we're building around exactly that.",
+            "You look through your goggles the whole flight, so they should be ready when you are, work every time, and never make you hunt for a setting. HD Hero is unofficial firmware for the HDZero Goggles 2 and Box Pro that we're building around exactly that.",
             "Open Spectrum before you plug in and you'll see which channels are in use. Every page of the menu works the same way, and if a recording stops on its own, the goggles start it again and tell you.",
             "It's in beta, and it runs from your SD card, so nothing gets flashed. Try it, then come tell us what you think in Discord.",
         ],
