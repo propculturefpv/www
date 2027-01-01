@@ -87,6 +87,12 @@ const printTitle =
         {noindex && <meta name="robots" content="noindex, nofollow" />}
         <title>{printTitle}</title>
         {canonical && <link rel="canonical" href={canonical} />}
+        <link
+            rel="alternate"
+            type="application/rss+xml"
+            title="Prop Culture Blog"
+            href="/blog/rss.xml"
+        />
 
         <meta property="og:site_name" content="Prop Culture Flight Club" />
         <meta property="og:title" content={printTitle} />
