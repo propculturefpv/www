@@ -10,8 +10,10 @@
  * changes, add the old one to `redirects` in `astro.config.mjs`.
  */
 export const categories = {
+    cameras: "Cameras",
     firmware: "Firmware",
     goggles: "Goggles",
+    hardware: "Hardware",
     "open-source": "Open Source",
 } as const;
 
@@ -31,6 +33,15 @@ export interface Post {
 }
 
 export const posts: Post[] = [
+    {
+        slug: "2027/01/01/introducing-slate",
+        title: "Introducing Slate",
+        summary:
+            "Some shots only happen once, so I want to be certain the camera's ready when I take off. Slate puts its status in your goggles.",
+        date: "2027-01-01",
+        author: "Nicholas Young",
+        categories: ["cameras", "goggles", "hardware"],
+    },
     {
         slug: "2026/12/31/introducing-hd-hero",
         title: "Introducing HD Hero",

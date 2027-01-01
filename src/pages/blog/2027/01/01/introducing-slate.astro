@@ -1,0 +1,107 @@
+---
+import Layout from "../../../../../components/Layout.astro";
+import PostHeader from "../../../../../components/blog/PostHeader.astro";
+import { categories, posts } from "../../../../../data/posts";
+
+/**
+ * The Slate announcement, in Nicholas's own voice. His reasons for building it
+ * are his own words, cleaned up. Don't reword them without asking.
+ */
+const post = posts.find((p) => p.slug === "2027/01/01/introducing-slate")!;
+
+const h2 =
+    "pt-10 text-2xl md:text-3xl font-bold text-ink-900 dark:text-ink-100";
+const link =
+    "font-semibold text-rust-600 hover:text-rust-500 dark:text-rust-400 dark:hover:text-rust-300 underline underline-offset-4";
+
+const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: post.title,
+    description: post.summary,
+    datePublished: post.date,
+    articleSection: post.categories.map((c) => categories[c]),
+    author: { "@type": "Person", name: post.author },
+    publisher: { "@type": "Organization", name: "Prop Culture Flight Club" },
+};
+---
+
+<Layout title={post.title} description={post.summary} image="/projects/slate.jpg">
+    <script
+        type="application/ld+json"
+        slot="structured-data"
+        set:html={JSON.stringify(structuredData)}
+    />
+
+    <PostHeader post={post} />
+
+    <article class="bg-ink-50 dark:bg-ink-950 py-16 md:py-20">
+        <div class="max-w-3xl mx-auto px-6 space-y-5 text-lg text-ink-700 dark:text-ink-300">
+            <p>
+                Everybody who flies with a camera has landed from a great pack and found out it never started recording. By then the light's gone, or the moment is, and you don't get to fly it again.
+            </p>
+            <p>
+                I'm an engineer and a professional FPV pilot, and getting the shot <em>matters</em>. So I'd like to introduce Slate. It's a small board that rides on your quad and puts your camera's status in your goggles, and it's coming soon.
+            </p>
+
+            <img
+                src="/projects/slate.jpg"
+                width="1200"
+                height="944"
+                alt="A render of the Slate board, a small black circuit board with a wireless module at one end"
+                class="w-full h-auto rounded-xl"
+            />
+
+            <h2 class={h2}>I Wanted to Be Certain</h2>
+            <p>
+                I built it because I wanted confidence. When I take off, I want to know that I'm getting the shot and that the camera has the settings I want it to have, and I want to be <em>certain</em> of it.
+            </p>
+            <p>
+                Sometimes I'm sending live video and recording a cinematic shot on the same flight, at two different frame rates, so I need to be sure the camera's doing its part. I couldn't find another way I'd trust.
+            </p>
+            <p>
+                With Slate, if it says REC, it's recording. You'll see which mode the camera's in, how much battery it has and how much room is left on the card, and you can show as much of that as you want, or as little. Your observer sees it in the same feed, so nobody has to ask.
+            </p>
+
+            <h2 class={h2}>Room to Experiment</h2>
+            <p>
+                I also wanted to be able to change modes on the camera and try things. I thought it'd be pretty cool to do some artistic slow-mo shots, but I didn't want to shoot in slow motion all of the time. That's why I specifically added support for the MISSION 1 PRO, and for Burst Slo-Mo on the HERO13 Black.
+            </p>
+            <p>
+                So you can fly a line the way you always do, then switch modes and fly the next one in slow motion, without landing in between. Your goggles show you the change, so you know which one you're about to shoot.
+            </p>
+
+            <h2 class={h2}>What It Works With</h2>
+            <ul class="list-disc space-y-3 pl-6">
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Cameras:</strong>{" "}
+                    HERO10, HERO11, HERO12 and HERO13 Black, and MISSION 1 PRO.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Quads:</strong>{" "}
+                    anything running Betaflight 2025.12 or newer.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Setup:</strong>{" "}
+                    a computer with Chrome or Edge.
+                </li>
+                <li>
+                    <strong class="text-ink-900 dark:text-ink-100">Size:</strong>{" "}
+                    smaller than a postage stamp and about two grams, with no cable to the camera.
+                </li>
+            </ul>
+            <p>
+                And if you've got two cameras of the same model, you'll be able to set one up just how you like it and copy it to the other. That's coming soon, too.
+            </p>
+
+            <h2 class={h2}>Come Fly with Us</h2>
+            <p>
+                Slate will be in the Prop Culture store when it's ready, and you can{" "}<a href="https://slate.propculturefpv.com" class={link}>see more of it here</a>{" "}until then. In the meantime, come tell me in{" "}<a href="https://discord.gg/tNTTPzkrra" class={link}>Discord</a>{" "}what camera you fly and the shot you've been trying to get, and let's go get it.
+            </p>
+
+            <p class="pt-6 text-sm text-ink-500 dark:text-ink-400">
+                GoPro, HERO and MISSION are trademarks of GoPro, Inc. Slate isn't affiliated with or endorsed by GoPro.
+            </p>
+        </div>
+    </article>
+</Layout>
